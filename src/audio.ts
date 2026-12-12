@@ -1,8 +1,15 @@
 // Sound: synth effects and stadium ambience made with WebAudio, plus one recorded music track.
-import musicUrl from './assets/match-day-fun.mp3';
+import lobby1Url from './assets/lobby-1.mp3';
+import lobby2Url from './assets/lobby-2.mp3';
+import lobby3Url from './assets/lobby-3.mp3';
 import crowdLoopUrl from './assets/crowd-loop.mp3';
 import crowdCheerUrl from './assets/crowd-cheer.mp3';
 import crowdOohUrl from './assets/crowd-ooh.mp3';
+import whistleUrl from './assets/sfx-whistle.mp3';
+import kickUrl from './assets/sfx-kick.mp3';
+import shotUrl from './assets/sfx-shot.mp3';
+import saveUrl from './assets/sfx-save.mp3';
+import rumbleUrl from './assets/stadium-rumble.mp3';
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let sfxOn = true;
@@ -71,14 +78,73 @@ function noise(dur: number, gain = 0.15, delay = 0, freq = 1200) {
   src.start(c.currentTime + delay);
 }
 
+// Match effects generated with ElevenLabs. They are decoded once and played through the
+// same master volume as everything else; the old synth tones remain as an offline fallback.
+type MatchSfx = 'whistle' | 'kick' | 'shot' | 'save';
+const MATCH_SFX_URLS: Record<MatchSfx, string> = {
+  whistle: whistleUrl, kick: kickUrl, shot: shotUrl, save: saveUrl,
+};
+let matchSfx: Partial<Record<MatchSfx, AudioBuffer>> = {};
+let matchSfxLoading: Promise<void> | null = null;
+let matchSfxFailed = false;
+let lastWhistle = 0;
+
+function loadMatchSfx(c: AudioContext): Promise<void> {
+  matchSfxLoading ??= (async () => {
+    try {
+      const entries = await Promise.all(
+        (Object.keys(MATCH_SFX_URLS) as MatchSfx[]).map(async (name) =>
+          [name, await c.decodeAudioData(await (await fetch(MATCH_SFX_URLS[name])).arrayBuffer())] as const),
+      );
+      matchSfx = Object.fromEntries(entries) as typeof matchSfx;
+    } catch {
+      matchSfxFailed = true;
+    }
+  })();
+  return matchSfxLoading;
+}
+
+function playMatchSfx(name: MatchSfx, gain: number, fallback: () => void) {
+  if (!sfxOn) return;
+  const c = ac();
+  if (!c || !master) return;
+  const buf = matchSfx[name];
+  if (!buf) {
+    // Start decoding in the background, but never replay the sample after the fallback —
+    // playing both would stack two versions of the same effect on top of each other.
+    if (!matchSfxLoading && !matchSfxFailed) void loadMatchSfx(c);
+    fallback();
+    return;
+  }
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  const g = c.createGain();
+  g.gain.value = gain;
+  src.connect(g).connect(master);
+  src.start();
+}
+
+const synth = {
+  kick: () => (tone(180, 0.09, 'sine', 0.3, 0, -90), noise(0.05, 0.1, 0, 800)),
+  shot: () => (tone(140, 0.14, 'sine', 0.35, 0, -80), noise(0.1, 0.18, 0, 1500)),
+  whistle: () => (tone(2300, 0.25, 'sine', 0.15), tone(2400, 0.25, 'sine', 0.15, 0.3)),
+  save: () => (noise(0.12, 0.25, 0, 500), tone(200, 0.1, 'square', 0.1)),
+};
+
 export const sfx = {
   click: () => sfxOn && tone(660, 0.07, 'triangle', 0.15),
   good: () => sfxOn && (tone(523, 0.1, 'triangle', 0.18), tone(784, 0.15, 'triangle', 0.18, 0.09)),
   bad: () => sfxOn && tone(220, 0.2, 'sawtooth', 0.12, 0, -80),
-  kick: () => sfxOn && (tone(180, 0.09, 'sine', 0.3, 0, -90), noise(0.05, 0.1, 0, 800)),
-  shot: () => sfxOn && (tone(140, 0.14, 'sine', 0.35, 0, -80), noise(0.1, 0.18, 0, 1500)),
-  whistle: () => sfxOn && (tone(2300, 0.25, 'sine', 0.15), tone(2400, 0.25, 'sine', 0.15, 0.3)),
-  save: () => sfxOn && (noise(0.12, 0.25, 0, 500), tone(200, 0.1, 'square', 0.1)),
+  kick: () => playMatchSfx('kick', 0.75, synth.kick),
+  shot: () => playMatchSfx('shot', 0.85, synth.shot),
+  whistle: () => {
+    if (!sfxOn) return;
+    const now = ctx?.currentTime ?? 0;
+    if (now - lastWhistle < 0.35) return;
+    lastWhistle = now;
+    playMatchSfx('whistle', 0.55, synth.whistle);
+  },
+  save: () => playMatchSfx('save', 0.8, synth.save),
   goal: () => {
     if (!sfxOn) return;
     // the recorded crowd roars in a watched match; the synth roar covers quick results
@@ -90,13 +156,41 @@ export const sfx = {
 
 let musicWanted = false;
 
-// Background music: the "Match Day Fun" track, looped. It plays through the same volume
-// control as the effects, and pauses (keeping its place) while a match's stadium sound is on.
+// Lobby music: three short instrumental tracks generated with ElevenLabs. A different
+// one is picked each time music starts and whenever a track finishes — never twice in a row.
+const LOBBY_TRACKS = [lobby1Url, lobby2Url, lobby3Url];
+let lastLobbyTrack = -1;
 let musicEl: HTMLAudioElement | null = null;
 let musicBus: GainNode | null = null;
 let musicPlaying = false;
 let pauseTimer: number | undefined;
+let switchTimer: number | undefined;
 const MUSIC_LEVEL = 0.55;
+const FADE_MS = 260;
+
+function pickLobbyTrack() {
+  let i = Math.floor(Math.random() * LOBBY_TRACKS.length);
+  if (i === lastLobbyTrack) i = (i + 1 + Math.floor(Math.random() * (LOBBY_TRACKS.length - 1))) % LOBBY_TRACKS.length;
+  lastLobbyTrack = i;
+  return LOBBY_TRACKS[i];
+}
+
+function fadeInMusic(c: AudioContext) {
+  if (!musicBus) return;
+  musicBus.gain.cancelScheduledValues(c.currentTime);
+  musicBus.gain.setValueAtTime(0.0001, c.currentTime);
+  musicBus.gain.linearRampToValueAtTime(MUSIC_LEVEL, c.currentTime + 0.6);
+}
+
+function playLobbyTrack(c: AudioContext) {
+  if (!musicEl) return;
+  musicEl.src = pickLobbyTrack();
+  fadeInMusic(c);
+  // play() is refused until the player has tapped once; the splash tap calls this again
+  void musicEl.play().catch(() => {
+    musicPlaying = false;
+  });
+}
 
 export function startMusic() {
   musicWanted = true;
@@ -104,47 +198,53 @@ export function startMusic() {
   const c = ac();
   if (!c || !master) return;
   if (!musicEl) {
-    musicEl = new Audio(musicUrl);
-    musicEl.loop = true;
+    musicEl = new Audio();
+    musicEl.loop = false;
     musicEl.preload = 'auto';
+    musicEl.onended = () => {
+      if (!musicWanted || !musicOn || crowdWanted || !ctx) return;
+      playLobbyTrack(ctx);
+    };
     musicBus = c.createGain();
     c.createMediaElementSource(musicEl).connect(musicBus).connect(master);
   }
   if (!musicBus) return;
   window.clearTimeout(pauseTimer);
   musicPlaying = true;
-  musicBus.gain.cancelScheduledValues(c.currentTime);
-  musicBus.gain.setValueAtTime(0.0001, c.currentTime);
-  musicBus.gain.linearRampToValueAtTime(MUSIC_LEVEL, c.currentTime + 0.6);
-  // play() is refused until the player has tapped once; the splash tap calls this again
-  musicEl.play().catch(() => {
-    musicPlaying = false;
-  });
+  playLobbyTrack(c);
 }
 export function stopMusic() {
   if (!musicPlaying || !ctx || !musicBus || !musicEl) return;
   musicPlaying = false;
   musicBus.gain.cancelScheduledValues(ctx.currentTime);
-  musicBus.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.08);
+  musicBus.gain.setTargetAtTime(0.0001, ctx.currentTime, FADE_MS / 1000 / 3);
   const el = musicEl;
-  pauseTimer = window.setTimeout(() => el.pause(), 400);
+  window.clearTimeout(pauseTimer);
+  pauseTimer = window.setTimeout(() => el.pause(), FADE_MS);
 }
 export function wantMusic(on: boolean) {
   musicWanted = on;
   if (on) {
     startMusic();
-    // fetch the stadium sounds now so the first match starts with them ready
-    if (ctx) void loadCrowd(ctx);
+    // fetch the stadium sounds and match effects now so the first match starts ready
+    if (ctx) {
+      void loadCrowd(ctx);
+      void loadMatchSfx(ctx);
+    }
+    // preload the lobby tracks in the background so the next song starts instantly
+    if (ctx) LOBBY_TRACKS.forEach((url) => { void fetch(url); });
   } else stopMusic();
 }
 
 // Stadium ambience for watched matches, cut from one real crowd recording: a seamless
 // murmur loop, a short "ooh" for shots and saves, and a roar for goals. Replaces the music while on.
 const CROWD_LEVEL = 0.9;
+const RUMBLE_LEVEL = 0.42;
 let crowdWanted = false;
 let crowdBus: GainNode | null = null;
 let crowdLoop: AudioBufferSourceNode | null = null;
-let crowdSounds: { loop: AudioBuffer; cheer: AudioBuffer; ooh: AudioBuffer } | null = null;
+let crowdRumble: AudioBufferSourceNode | null = null;
+let crowdSounds: { loop: AudioBuffer; cheer: AudioBuffer; ooh: AudioBuffer; rumble: AudioBuffer } | null = null;
 let crowdLoading: Promise<void> | null = null;
 let crowdFailed = false;
 let lastOoh = 0;
@@ -152,10 +252,11 @@ let lastOoh = 0;
 function loadCrowd(c: AudioContext): Promise<void> {
   crowdLoading ??= (async () => {
     try {
-      const [loop, cheer, ooh] = await Promise.all(
-        [crowdLoopUrl, crowdCheerUrl, crowdOohUrl].map(async (url) => c.decodeAudioData(await (await fetch(url)).arrayBuffer())),
+      const [loop, cheer, ooh, rumble] = await Promise.all(
+        [crowdLoopUrl, crowdCheerUrl, crowdOohUrl, rumbleUrl].map(async (url) =>
+          c.decodeAudioData(await (await fetch(url)).arrayBuffer())),
       );
-      crowdSounds = { loop, cheer, ooh };
+      crowdSounds = { loop, cheer, ooh, rumble };
     } catch {
       crowdFailed = true;
     }
@@ -164,13 +265,13 @@ function loadCrowd(c: AudioContext): Promise<void> {
 }
 
 function startCrowd() {
-  if (!musicOn || crowdBus) return;
+  if (!musicOn || crowdBus || musicPlaying) return;
   const c = ac();
   if (!c || !master) return;
   if (!crowdSounds) {
     // still downloading: start as soon as it is ready; if it cannot load, keep the music instead of silence
     void loadCrowd(c).then(() => {
-      if (!crowdWanted) return;
+      if (!crowdWanted || musicPlaying) return;
       if (crowdSounds) startCrowd();
       else if (crowdFailed && musicWanted) {
         crowdWanted = false;
@@ -192,18 +293,36 @@ function startCrowd() {
   src.connect(crowdBus);
   src.start(c.currentTime, 0.06 + Math.random() * 30);
   crowdLoop = src;
+
+  // low stadium rumble bed, generated with ElevenLabs, sits underneath the crowd recording
+  const rs = c.createBufferSource();
+  rs.buffer = crowdSounds.rumble;
+  rs.loop = true;
+  rs.loopStart = 0.08;
+  rs.loopEnd = crowdSounds.rumble.duration - 0.15;
+  const lp = c.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 420;
+  const rg = c.createGain();
+  rg.gain.value = RUMBLE_LEVEL;
+  rs.connect(lp).connect(rg).connect(crowdBus);
+  rs.start(c.currentTime, 0.08 + Math.random() * 4);
+  crowdRumble = rs;
 }
 
 function stopCrowd() {
   if (!ctx || !crowdBus) return;
   const bus = crowdBus;
   const src = crowdLoop;
+  const rumbleSrc = crowdRumble;
   crowdBus = null;
   crowdLoop = null;
+  crowdRumble = null;
   bus.gain.cancelScheduledValues(ctx.currentTime);
-  bus.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.12);
-  src?.stop(ctx.currentTime + 0.7);
-  window.setTimeout(() => bus.disconnect(), 900);
+  bus.gain.setTargetAtTime(0.0001, ctx.currentTime, FADE_MS / 1000 / 3);
+  src?.stop(ctx.currentTime + FADE_MS / 1000);
+  rumbleSrc?.stop(ctx.currentTime + FADE_MS / 1000);
+  window.setTimeout(() => bus.disconnect(), FADE_MS + 200);
 }
 
 /** Crowd reacts: 0..1, small for a shot or save, 1 for a goal. */
@@ -223,12 +342,21 @@ export function crowdCheer(intensity: number) {
 
 /** Switch the backing sound to stadium ambience for a watched match, and back to music afterwards. */
 export function matchAmbience(on: boolean) {
+  window.clearTimeout(switchTimer);
   crowdWanted = on;
+  const c = ac();
+  if (!c) return;
   if (on) {
+    void loadMatchSfx(c);
+    void loadCrowd(c);
+    // let the lobby track fade all the way out before the stadium fades in
     stopMusic();
-    startCrowd();
+    switchTimer = window.setTimeout(() => { if (crowdWanted) startCrowd(); }, FADE_MS + 40);
   } else {
+    // let the stadium fade all the way out before the next lobby track fades in
     stopCrowd();
-    if (musicWanted) startMusic();
+    switchTimer = window.setTimeout(() => {
+      if (!crowdWanted && musicWanted && musicOn) startMusic();
+    }, FADE_MS + 60);
   }
 }
