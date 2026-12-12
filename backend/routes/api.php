@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Route;
 Route::get('health', HealthController::class);
 Route::post('auth/register', [AuthController::class, 'register'])->middleware('throttle:10,1');
 Route::post('auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+Route::post('auth/google', [AuthController::class, 'google'])->middleware('throttle:10,1');
+Route::post('auth/google/callback', [AuthController::class, 'googleCallback'])->middleware('throttle:10,1');
 
 // The catalogue is read-only game data: the app fills a save's market from it before anyone
 // signs in, so it is public. Signing in is only needed for a user's own saves and offers.

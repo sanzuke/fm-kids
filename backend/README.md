@@ -26,6 +26,35 @@ development preview reaches port 8000 through its own dev server (the relative p
 proxied in `vite.config.ts`), so `docker compose up -d app` is enough to try it, also when the
 preview is opened through an HTTPS tunnel. A build without `VITE_API_URL` has no online features and says so in Settings.
 
+Sign-in can use Google instead of an email and password. Put the same Web OAuth **client ID** in
+both places: `GOOGLE_CLIENT_ID` in `backend/.env` and `VITE_GOOGLE_CLIENT_ID` in the game's `.env`
+(the game build). The browser starts Google's redirect flow with PKCE; Google returns to the
+game's `auth/callback/google/` page, which sends the one-time code and verifier to
+`POST /api/auth/google/callback`. The server exchanges the code using `GOOGLE_CLIENT_SECRET`
+(stored only in `backend/.env`), verifies the ID token, then links the verified email to an
+existing account or creates a passwordless one. In Google Cloud Console → Credentials → the
+OAuth client, add the game's callback URL to **Authorized redirect URIs**, with the trailing
+slash and no query, for example:
+
+```
+http://localhost:38029/auth/callback/google/
+http://127.0.0.1:38029/auth/callback/google/
+https://your-published-domain.example/auth/callback/google/
+```
+
+The URI always follows the origin the game is actually served from. When the game is played
+from the public editor's **Play in a new window**, that origin is the public game-runtime path,
+so the URI includes the project id:
+
+```
+https://fm.aka-gaming.web.id/game-runtime/<project-id>/auth/callback/google/
+```
+
+Add every origin you play from; a missing one makes Google show `redirect_uri_mismatch` before
+the callback page is reached. Google login needs HTTPS except on localhost. The client secret is
+never part of the game build.
+Without the client ID the Google button is hidden and email/password sign-in still works.
+
 ## Requirements
 
 Docker with Compose. PHP, Composer and PostgreSQL run in containers, so nothing else is needed

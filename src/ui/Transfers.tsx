@@ -251,7 +251,7 @@ function Sell() {
           return (
             <div key={o.id} className="prow" style={{ cursor: 'default' }}>
               <Avatar p={p} color={userClub(g).color} size={40} />
-              <div className="grow"><div className="nm">{p.name} <PosBadge pos={p.pos} /></div><ValueFacts p={p} /><div className="sub">{t('{club} offers', { club: clubOf(g, o.from)?.name ?? '' })} <Coins n={o.amount} /> {t('(value {n})', { n: p.value })}</div></div>
+              <div className="grow"><div className="nm">{p.name} <PosBadge pos={p.pos} /></div><ValueFacts p={p} /><div className="sub">{t('{club} offers', { club: clubOf(g, o.from)?.name ?? '' })} {clubOf(g, o.from)?.foreign && <span className="tag blue">🌍</span>} <Coins n={o.amount} /> {t('(value {n})', { n: p.value })}</div></div>
               <Btn small kind="green" onClick={() => { let e: string | null = null; commit((x) => { e = acceptOffer(x, o.id); }); if (e) say(e); else { sfx.coin(); say(`Sold ${p.name}!`); } }}>{t('Accept')}</Btn>
               <Btn small kind="red" onClick={() => commit((x) => rejectOffer(x, o.id))}>{t('No')}</Btn>
             </div>

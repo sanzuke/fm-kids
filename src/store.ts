@@ -1,9 +1,10 @@
 import { create } from 'zustand';
 import type { GameState } from './game/types';
-import { newGame, SAVE_KEY, ensureContracts, ensureNumbers, fixLineup, openAcademy, type NewClubInput } from './game/world';
+import { newGame, SAVE_KEY, ensureContracts, ensureNumbers, ensureSponsors, fixLineup, openAcademy, type NewClubInput } from './game/world';
 import { createRealWorld, type RealStart } from './game/realWorld';
 import { applyCatalogue } from './game/catalogue';
 import type { ServerPlayer } from './api/server';
+import { markLocalSave, queueCloudSave } from './api/cloudSync';
 import { configureAudio } from './audio';
 import { getLang, setLang as applyLang, tx, type Lang } from './i18n';
 
@@ -57,6 +58,7 @@ function prepare(g: GameState) {
   // saves made before shirt numbers and the academy existed get them here
   ensureNumbers(g);
   ensureContracts(g);
+  ensureSponsors(g);
   openAcademy(g);
   configureAudio(g.settings);
 }
@@ -119,6 +121,8 @@ export const useStore = create<Store>((set, get) => ({
     if (!g) return;
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(g));
+      markLocalSave();
+      queueCloudSave(g);
       set({ hasSave: true });
     } catch {
       get().say('Could not save (storage full).');

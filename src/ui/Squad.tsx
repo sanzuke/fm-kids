@@ -124,6 +124,30 @@ export function PlayerProfile() {
             )}
           </div>
         </div>
+        <div className="card" style={{ gridColumn: '1 / -1' }}>
+          <h2>📜 {t('Career')}</h2>
+          {!p.career || p.career.length === 0 ? (
+            <p className="muted">{t('No completed seasons yet — play a full season to write the first line.')}</p>
+          ) : (
+            <>
+              <div className="row" style={{ marginBottom: 6 }}>
+                <span className="chip">{t('{n} seasons', { n: p.career.length })}</span>
+                <span className="chip">⚽ {p.career.reduce((s, c) => s + c.goals, 0)}</span>
+                <span className="chip">🅰️ {p.career.reduce((s, c) => s + c.assists, 0)}</span>
+              </div>
+              <div className="scroll-x">
+                <table className="t">
+                  <thead><tr><th>{t('Season')}</th><th>{t('Club')}</th><th>{t('Apps')}</th><th>{t('Goals')}</th><th>{t('Assists')}</th><th>{t('Rating')}</th></tr></thead>
+                  <tbody>
+                    {p.career.slice().reverse().map((c, i) => (
+                      <tr key={`${c.season}-${i}`}><td>{c.season}</td><td>{c.club}</td><td>{c.apps}</td><td>{c.goals}</td><td>{c.assists}</td><td>{c.rating ? c.rating.toFixed(2) : '–'}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </div>
       </div>
       {sellOpen && (
         <Modal title={t('Sell {name}', { name: p.name })} onClose={() => setSellOpen(false)}>

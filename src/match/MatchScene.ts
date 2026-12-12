@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { H, W, type Agent, type MatchEvent } from '../game/engine';
 import { shirtOf } from '../game/world';
 import { ANIMS, FRAME, animStart, buildBall, buildSheet, lookKey, type AnimName, type Look } from './sprites';
+import { getMatchStyle, STYLE_EVENT, type MatchStyle } from './styles';
 import type { MatchController } from './controller';
 import { t } from '../i18n';
 
@@ -9,7 +10,10 @@ const S = 14; // pixels per metre
 const M = 7; // margin in metres (crowd area)
 const px = (x: number) => (x + M) * S;
 const py = (y: number) => (y + M) * S;
-const SPRITE_SCALE = 0.78;
+// The sprite sheet is drawn at 96px per frame; 0.52 keeps the same on-pitch size as the old 64px sheet.
+const SPRITE_SCALE = 0.52;
+const TOKEN_SCALE = 0.6;
+const STYLE_SCALE: Record<MatchStyle, number> = { klasik: SPRITE_SCALE, chibi: 0.56, papan: TOKEN_SCALE };
 
 interface Actor {
   spr: Phaser.GameObjects.Sprite;
@@ -31,6 +35,8 @@ export class MatchScene extends Phaser.Scene {
   confetti?: Phaser.GameObjects.Particles.ParticleEmitter;
   camTarget = { x: 0, y: 0 };
   looks = new Map<number, Look>();
+  style: MatchStyle = getMatchStyle();
+  private onStyleChange = () => this.applyStyle();
 
   constructor() {
     super('match');
@@ -47,8 +53,8 @@ export class MatchScene extends Phaser.Scene {
     c.fillRect(0, 0, 8, 8);
     this.textures.addCanvas('conf', px2);
 
-    this.ballShadow = this.add.ellipse(0, 0, 12, 6, 0x000000, 0.3).setDepth(1);
-    this.ball = this.add.image(0, 0, 'ball').setScale(0.75).setDepth(9000);
+    this.ballShadow = this.add.ellipse(0, 0, 10, 5, 0x000000, 0.3).setDepth(1);
+    this.ball = this.add.image(0, 0, 'ball').setScale(0.48).setDepth(9000);
     this.marker = this.add.text(0, 0, '▼', { fontSize: '18px', color: '#ffd23f', stroke: '#1d2b53', strokeThickness: 4 }).setOrigin(0.5).setDepth(9500);
     this.nameTag = this.add
       .text(0, 0, '', { fontFamily: 'Fredoka, Trebuchet MS, sans-serif', fontSize: '15px', color: '#ffffff', stroke: '#1d2b53', strokeThickness: 4 })
@@ -79,7 +85,22 @@ export class MatchScene extends Phaser.Scene {
     this.fitCamera();
 
     this.ctl.eventListeners.add((e) => this.onEvent(e));
-    this.events.on('shutdown', () => this.ctl.eventListeners.clear());
+    window.addEventListener(STYLE_EVENT, this.onStyleChange);
+    this.events.on('shutdown', () => {
+      this.ctl.eventListeners.clear();
+      window.removeEventListener(STYLE_EVENT, this.onStyleChange);
+    });
+  }
+
+  /** Rebuild every player sprite for the current visual style (called live when the style changes). */
+  private applyStyle() {
+    this.style = getMatchStyle();
+    for (const [, act] of this.actors) {
+      act.spr.destroy();
+      act.shadow.destroy();
+      act.num?.destroy();
+    }
+    this.actors.clear();
   }
 
   private wideZoom() {
@@ -132,13 +153,25 @@ export class MatchScene extends Phaser.Scene {
       }
       g.fillStyle(rng.pick(cols), 1).fillCircle(x, y, rng.between(4, 7));
     }
-    // ad boards
-    g.fillStyle(0x1d2b53, 1).fillRect(M * S - 30, M * S - 30, (W * S) + 60, 30);
-    g.fillRect(M * S - 30, (M + H) * S, (W * S) + 60, 30);
+    // ad boards: the home club's sponsor is painted on them during home matches
+    const boardH = 46;
+    g.fillStyle(0x1d2b53, 1).fillRect(M * S - 30, M * S - boardH, (W * S) + 60, boardH);
+    g.fillRect(M * S - 30, (M + H) * S, (W * S) + 60, boardH);
     g.fillStyle(0xffd23f, 1);
-    for (let i = 0; i < 12; i++) {
-      g.fillRect(M * S - 20 + i * ((W * S) / 12), M * S - 22, 40, 14);
-      g.fillRect(M * S - 20 + i * ((W * S) / 12), (M + H) * S + 8, 40, 14);
+    for (let i = 0; i < 5; i++) {
+      const bw = (W * S + 40) / 5 - 10;
+      const bx = M * S - 15 + i * ((W * S + 40) / 5);
+      g.fillRect(bx, M * S - boardH + 7, bw, boardH - 14);
+      g.fillRect(bx, (M + H) * S + 7, bw, boardH - 14);
+    }
+    const sponsor = this.registry.get('sponsor') as { name: string; icon: string } | null | undefined;
+    if (sponsor) {
+      const board = { fontFamily: 'Fredoka, Trebuchet MS, sans-serif', fontSize: '22px', fontStyle: 'bold', color: '#1d2b53' };
+      for (let i = 0; i < 5; i++) {
+        const x = M * S + (i + 0.5) * ((W * S) / 5);
+        this.add.text(x, M * S - boardH / 2, `${sponsor.icon} ${sponsor.name}`, board).setOrigin(0.5).setDepth(-9);
+        this.add.text(x, (M + H) * S + boardH / 2, `${sponsor.icon} ${sponsor.name}`, board).setOrigin(0.5).setDepth(-9);
+      }
     }
     // grass stripes
     const stripes = 14;
@@ -175,14 +208,17 @@ export class MatchScene extends Phaser.Scene {
     if (ex) return ex;
     const setup = this.ctl.engine.setups[a.side];
     const gk = a.slotPos === 'GK';
+    const n = shirtOf(a.player);
     const look: Look = {
       skin: a.player.skin, hair: a.player.hair, hairStyle: a.player.hairStyle,
       color: gk ? setup.gkColor : setup.color, color2: setup.color2, gk,
       pattern: (setup as { pattern?: number }).pattern ?? 0,
+      captain: setup.captainId === a.player.id,
+      num: n ?? undefined,
     };
-    const key = lookKey(look);
+    const key = `${this.style}:${lookKey(look)}`;
     if (!this.textures.exists(key)) {
-      const tex = this.textures.addCanvas(key, buildSheet(look))!;
+      const tex = this.textures.addCanvas(key, buildSheet(look, this.style))!;
       let n = 0;
       for (const an of ANIMS) {
         for (let i = 0; i < an.frames; i++) {
@@ -201,10 +237,10 @@ export class MatchScene extends Phaser.Scene {
       }
     }
     void animStart;
-    const shadow = this.add.ellipse(0, 0, 30, 12, 0x000000, 0.28).setDepth(2);
-    const spr = this.add.sprite(0, 0, key, 'idle0').setOrigin(0.5, 0.9).setScale(SPRITE_SCALE);
+    const token = this.style === 'papan';
+    const shadow = this.add.ellipse(0, 0, token ? 26 : 28, token ? 9 : 11, 0x000000, 0.28).setDepth(2);
+    const spr = this.add.sprite(0, 0, key, 'idle0').setOrigin(0.5, token ? 0.72 : 0.9).setScale(STYLE_SCALE[this.style]);
     const act: Actor = { spr, shadow, key, anim: '' };
-    const n = shirtOf(a.player);
     if (n !== undefined) {
       act.num = this.add
         .text(0, 0, String(n), { fontFamily: 'Fredoka, Trebuchet MS, sans-serif', fontSize: '12px', fontStyle: 'bold', color: '#ffffff', stroke: '#1d2b53', strokeThickness: 3 })
@@ -238,7 +274,7 @@ export class MatchScene extends Phaser.Scene {
       act.spr.setPosition(x, y);
       act.shadow.setPosition(x, y + 2);
       act.spr.setDepth(100 + y);
-      act.num?.setPosition(x, y - 42).setDepth(100 + y + 1).setVisible(a.state !== 'dive');
+      act.num?.setPosition(x, y - 46).setDepth(100 + y + 1).setVisible(a.state !== 'dive');
       let name: AnimName = 'idle';
       let ts = 1;
       const sp = Math.hypot(a.vx, a.vy);
@@ -254,16 +290,23 @@ export class MatchScene extends Phaser.Scene {
         default: name = 'idle';
       }
       this.play(act, name, ts);
-      act.spr.setFlipX(a.face < 0);
-      if (a.state === 'dive') {
+      if (this.style === 'papan') {
+        // tokens face their movement direction instead of using mirrored frames
+        if (sp > 0.4) act.spr.setRotation(Math.atan2(a.vy, a.vx));
         act.spr.setFlipX(false);
-        act.spr.setAngle(a.diveDir < 0 ? -88 : 88);
-        act.spr.setOrigin(0.5, 0.62);
       } else {
+        act.spr.setFlipX(a.face < 0);
         act.spr.setAngle(0);
+      }
+      if (a.state === 'dive' && this.style !== 'papan') {
+        // the dive frames are already drawn horizontally, so only mirror them
+        act.spr.setFlipX(a.diveDir < 0);
+        act.spr.setOrigin(0.5, 0.82);
+      } else if (this.style !== 'papan') {
         act.spr.setOrigin(0.5, 0.9);
       }
       act.spr.setAlpha(a.leaving ? 0.9 : 1);
+      act.num?.setPosition(x, y - (this.style === 'papan' ? 34 : 46)).setDepth(100 + y + 1).setVisible(a.state !== 'dive' && this.style !== 'papan');
     }
     for (const [id, act] of this.actors) {
       if (!seen.has(id)) {
@@ -279,7 +322,7 @@ export class MatchScene extends Phaser.Scene {
     const bx = px(b.x);
     const by = py(b.y);
     this.ball.setPosition(bx, by - b.z * S * 0.8 - 5);
-    this.ball.setScale(0.75 + b.z * 0.03);
+    this.ball.setScale(0.48 + b.z * 0.02);
     this.ball.setDepth(100 + by + 3);
     const bs = Math.hypot(b.vx, b.vy);
     this.ball.rotation += (b.owner ? Math.hypot(b.owner.vx, b.owner.vy) : bs) * 0.012 * (delta / 16);

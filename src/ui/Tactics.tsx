@@ -160,7 +160,7 @@ export function Tactics() {
   return (
     <div className="wrap fade">
       <PageTitle icon="📋" title={tt('Formation & Tactics')} sub={tt('Drag players on the pitch (or tap two players to swap them)')} right={<Btn kind="ghost" onClick={() => { commit((x) => { x.tactics.lineup = autoLineup(userSquad(x), slotsOf(x.tactics)); fixLineup(x); }); say('Best XI picked!'); }}>{tt('✨ Auto-pick best XI')}</Btn>} />
-      <div className="grid g2" style={{ alignItems: 'start' }}>
+      <div className="grid tactics-grid">
         <div>
           <div className="pitch-wrap" data-testid="pitch">
             <div className="circle-c" /><div className="box top" /><div className="box bot" />
@@ -181,9 +181,8 @@ export function Tactics() {
           </div>
           <p className="hint" style={{ textAlign: 'center', marginTop: 6 }}>{tt('⬆ Your team attacks upward · Team rating')} <b>{teamOvr}</b></p>
         </div>
-        <div className="grid">
-          <div className="card">
-            <h3>{tt('Formation')}</h3>
+        <div className="card">
+          <h3>{tt('Formation')}</h3>
             <div className="seg">{FORMATION_IDS.map((f) => <button key={f} className={t.formation === f && !custom ? 'on' : ''} onClick={() => setFormation(f)}>{f}</button>)}</div>
             {custom && (
               <div className="row" style={{ marginTop: 8 }}>
@@ -205,7 +204,8 @@ export function Tactics() {
               ))}
             </div>
           </div>
-          <div className="card">
+          <div className="grid" style={{ gap: 10, alignContent: 'start' }}>
+            <div className="card">
             <h3>{selP ? selP.name : tt('Selected player')}</h3>
             {selP ? (
               <div className="row">

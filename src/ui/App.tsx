@@ -12,6 +12,10 @@ import { League, Schedule } from './Competition';
 import { ClubPage } from './Club';
 import { Academy } from './Academy';
 import { Finance, Settings, Trophies } from './Management';
+import { FullscreenButton, InstallHint, isIosSafari, isStandalone } from './Fullscreen';
+import { CloudBanner, CloudStatus, CloudSyncGate } from './CloudSync';
+import { useServer } from '../api/server';
+import { takeGoogleResult, type GoogleAuthMessage } from '../api/googleAuth';
 import { sfx } from '../audio';
 import { t } from '../i18n';
 
@@ -72,8 +76,11 @@ function Shell() {
         <span className="pill"><Coins n={g.balance} /></span>
         <span className="pill wide-only"><Stars rep={club.rep} /></span>
         <span className="pill">🏆 {g.trophies.length}</span>
+        <CloudStatus />
+        <FullscreenButton className="pill fs-btn" compact />
         <button className="pill" style={{ border: 0, color: '#fff', cursor: 'pointer', fontFamily: 'inherit' }} onClick={() => go('menu')}>🏁 Menu</button>
       </div>
+      <CloudBanner />
       <div className="shell">
         <nav className="nav" aria-label={t('Main navigation')}>
           {NAV.map((n) => (
@@ -97,17 +104,70 @@ function Shell() {
         </nav>
         <main className="main"><div className="content" ref={content}>{body}</div></main>
       </div>
+      {!isStandalone() && (isIosSafari() ? <InstallHint /> : <FullscreenButton className="fs-fab" compact />)}
     </div>
   );
 }
 
 export function App() {
-  const { screen, g, toast, lang } = useStore();
+  const { screen, g, toast, lang, say } = useStore();
+  const googleToken = useRef('');
   useEffect(() => {
     const unlock = () => window.removeEventListener('pointerdown', unlock);
     window.addEventListener('pointerdown', unlock);
     return unlock;
   }, []);
+  // the Google callback sends the player back with ?google=ok; show it once, then clean the URL
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('google') !== 'ok') return;
+    params.delete('google');
+    const query = params.toString();
+    window.history.replaceState({}, '', `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`);
+    say('Signed in. ☁️');
+    // runs once when the game boots after the redirect
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // the Google popup posts the account here, so a game inside the editor's iframe also gets it
+  useEffect(() => {
+    const adopt = (data?: GoogleAuthMessage['data']) => {
+      if (!data?.token || !data.user || data.token === googleToken.current) return;
+      googleToken.current = data.token;
+      useServer.getState().adoptAuth(data.user, data.token);
+      say('Signed in. ☁️');
+    };
+    const handle = (payload: GoogleAuthMessage | null | undefined) => {
+      if (payload?.type !== 'kfm-google-auth') return;
+      if (payload.ok) adopt(payload.data);
+      else if (payload.error) useServer.getState().setError(payload.error);
+    };
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      handle(event.data as GoogleAuthMessage | null);
+    };
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== 'kfm-google-result' || !event.newValue) return;
+      try {
+        handle(JSON.parse(event.newValue) as GoogleAuthMessage);
+      } catch {
+        // a malformed result is ignored
+      }
+      try {
+        localStorage.removeItem('kfm-google-result');
+      } catch {
+        // storage blocked: nothing else to clean
+      }
+    };
+    window.addEventListener('message', onMessage);
+    window.addEventListener('storage', onStorage);
+    // a result may have arrived while the game was closed or between reloads
+    handle(takeGoogleResult());
+    return () => {
+      window.removeEventListener('message', onMessage);
+      window.removeEventListener('storage', onStorage);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [say]);
   let view;
   if (screen === 'splash') view = <Splash />;
   else if (screen === 'menu' || !g) view = <Menu />;
@@ -118,6 +178,7 @@ export function App() {
   return (
     <>
       {/* keyed by language so every screen re-reads its text when the language changes */}
+      <CloudSyncGate />
       <Fragment key={lang}>{view}</Fragment>
       {toast && <div className="toast" role="status">{toast}</div>}
     </>

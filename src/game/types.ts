@@ -23,6 +23,17 @@ export type Mentality = 0 | 1 | 2; // defend, balanced, attack
 export type Style = 'short' | 'long' | 'counter';
 export type Comp = 'league' | 'cup' | 'tournament' | 'friendly' | 'continental';
 
+/** One finished season, kept on the player for the profile page. */
+export interface CareerSeason {
+  season: number;
+  club: string;
+  apps: number;
+  goals: number;
+  assists: number;
+  /** average match rating that season, 0 when no rating was recorded */
+  rating: number;
+}
+
 export interface Player {
   id: number;
   name: string;
@@ -74,6 +85,8 @@ export interface Player {
   seasonAssists: number;
   seasonApps: number;
   seasonRating: number;
+  /** finished seasons, oldest first (absent on older saves) */
+  career?: CareerSeason[];
 }
 
 export interface Club {
@@ -95,6 +108,56 @@ export interface Club {
   foreign?: boolean;
   /** real-world club (Liverpool, Chelsea…) added because one of its players entered the world; trades but never competes */
   imported?: boolean;
+}
+
+/** How big a sponsor is: local shops, national brands, or worldwide names. */
+export type SponsorTier = 'local' | 'national' | 'global';
+
+/** What a sponsor asks for each season of the contract. */
+export type SponsorObjectiveKind = 'top4' | 'top2' | 'champion' | 'cup' | 'wins';
+
+export interface SponsorObjective {
+  kind: SponsorObjectiveKind;
+  /** league wins needed for kind 'wins'; ignored otherwise */
+  target: number;
+  /** coins paid when the objective is met */
+  bonus: number;
+  /** English description, translated when shown */
+  label: string;
+}
+
+/** A signed sponsorship: pays every week for a fixed number of weeks. */
+export interface SponsorDeal {
+  id: number;
+  name: string;
+  icon: string;
+  tier: SponsorTier;
+  /** coins paid at the end of every match week */
+  weekly: number;
+  /** coins paid once, when the contract is signed */
+  signing: number;
+  /** extra coins for every win in a competition match */
+  winBonus: number;
+  /** weeks the contract lasts in total */
+  weeks: number;
+  /** weeks still to be paid, including the current one */
+  weeksLeft: number;
+  signedSeason: number;
+  /** checked at the end of every season while the contract runs */
+  objective: SponsorObjective;
+}
+
+/** An unsigned sponsorship offer on the Finance screen. */
+export interface SponsorOffer {
+  id: number;
+  name: string;
+  icon: string;
+  tier: SponsorTier;
+  weekly: number;
+  signing: number;
+  winBonus: number;
+  weeks: number;
+  objective: SponsorObjective;
 }
 
 /** One chairman challenge for the current week. */
@@ -243,6 +306,12 @@ export interface GameState {
   serverSignings?: number[];
   /** catalogue ids already brought into this world (absent on older saves) */
   serverImported?: number[];
+  /** the signed sponsor contract, if any (absent on older saves) */
+  sponsor?: SponsorDeal | null;
+  /** offers waiting on the Finance screen (absent on older saves) */
+  sponsorOffers?: SponsorOffer[];
+  /** id for the next sponsor offer */
+  sponsorOfferId?: number;
   /** the season whose real-player catalogue this world carries (absent until the first sync) */
   catalogue?: { season: number; syncedAt: number; players: number };
 }

@@ -13,7 +13,7 @@ this before asking anyone to sign in, so a stopped backend reads as "server offl
 ## Conventions
 
 - **Authentication**: `Authorization: Bearer <token>` on everything except health, register,
-  login and the read-only catalogue (`/clubs`, `/players`, `/players/{id}`). The catalogue is
+  login, Google sign-in and the read-only catalogue (`/clubs`, `/players`, `/players/{id}`). The catalogue is
   public because the game fills a save's market from it before anyone signs in; it is throttled
   to 120 requests a minute. Signing in is only needed for a user's own saves, offers and
   transfer actions.
@@ -40,6 +40,22 @@ this before asking anyone to sign in, so a stopped backend reads as "server offl
 |---|---|---|---|
 | POST | `/auth/register` | `name`, `email`, `password` (min 8) | 201 `{data: {user, token}}` |
 | POST | `/auth/login` | `email`, `password` | 200 `{data: {user, token}}` |
+| POST | `/auth/google` | `credential` (ID token from Google Identity Services) | 200 `{data: {user, token}}` |
+| POST | `/auth/google/callback` | `code`, `redirect_uri`, `code_verifier` | 200 `{data: {user, token}}` |
+
+The game uses Google's browser redirect flow. It sends the player to Google with a PKCE
+challenge and `redirect_uri=<game>/auth/callback/google/`; the callback page posts the one-time
+`code`, the same `redirect_uri` and the `code_verifier` to `/auth/google/callback`. The server
+exchanges them at Google using `GOOGLE_CLIENT_SECRET` (never sent to the browser), verifies the
+returned ID token, checks that it was issued for this game (`GOOGLE_CLIENT_ID`) and carries a
+verified email, then links that email to an existing account or creates a passwordless one. The
+OAuth client needs the callback URL in **Authorized redirect URIs**, for example
+`http://localhost:38029/auth/callback/google/` and the published HTTPS equivalent. The URI
+follows the origin the game is served from, so a game played from the public editor's game
+runtime needs the project path too:
+`https://fm.aka-gaming.web.id/game-runtime/<project-id>/auth/callback/google/`. A token for
+another client, an unverified email, or an email already linked to a different Google account is
+rejected with 422. `/auth/google` remains available for clients that already hold an ID token.
 
 ## Catalogue
 

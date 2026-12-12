@@ -130,6 +130,12 @@ interface ServerStore extends Stored {
   busy: boolean;
   error: string | null;
   signIn: (url: string, mode: 'login' | 'register', fields: { email: string; password: string; name?: string }) => Promise<boolean>;
+  /** Sign in with the ID token from Google Identity Services. */
+  signInWithGoogle: (credential: string) => Promise<boolean>;
+  /** Finish the Google redirect flow with the one-time code and its PKCE verifier. */
+  signInWithGoogleCode: (code: string, redirectUri: string, codeVerifier: string) => Promise<boolean>;
+  /** Keep an account handed over by the Google callback popup. */
+  adoptAuth: (user: { name: string; email: string }, token: string) => void;
   signOut: () => void;
   setUrl: (url: string) => void;
   setError: (message: string | null) => void;
@@ -143,43 +149,96 @@ function persist(s: Stored) {
   }
 }
 
-export const useServer = create<ServerStore>((set, get) => ({
-  ...readStored(),
-  busy: false,
-  error: null,
-  setUrl: (url) => {
-    const clean = normalizeUrl(url);
-    set({ url: clean });
-    persist({ url: clean, token: get().token, user: get().user });
-  },
-  setError: (error) => set({ error }),
-  signOut: () => {
-    const { url } = get();
-    persist({ url, token: null, user: null });
-    set({ token: null, user: null, error: null });
-  },
-  signIn: async (rawUrl, mode, fields) => {
-    const url = normalizeUrl(rawUrl);
-    if (!url) {
-      set({ error: 'Cloud saves are not available in this build.' });
-      return false;
-    }
-    set({ busy: true, error: null });
-    try {
-      const body = await request<Envelope<{ user: { name: string; email: string }; token: string }>>(
-        mode === 'register' ? '/auth/register' : '/auth/login',
-        { method: 'POST', url, body: fields },
-      );
-      const next: Stored = { url, token: body.data.token, user: body.data.user };
-      persist(next);
-      set({ ...next, busy: false, error: null });
-      return true;
-    } catch (e) {
-      set({ busy: false, error: readable(e) });
-      return false;
-    }
-  },
-}));
+interface AuthData {
+  user: { name: string; email: string };
+  token: string;
+}
+
+export const useServer = create<ServerStore>((set, get) => {
+  /** Keep a token from any sign-in method the same way, so cloud sync sees one account. */
+  const accept = (url: string, data: AuthData): boolean => {
+    const next: Stored = { url, token: data.token, user: data.user };
+    persist(next);
+    set({ ...next, busy: false, error: null });
+    return true;
+  };
+
+  return {
+    ...readStored(),
+    busy: false,
+    error: null,
+    setUrl: (url) => {
+      const clean = normalizeUrl(url);
+      set({ url: clean });
+      persist({ url: clean, token: get().token, user: get().user });
+    },
+    setError: (error) => set({ error }),
+    signOut: () => {
+      const { url } = get();
+      persist({ url, token: null, user: null });
+      set({ token: null, user: null, error: null });
+    },
+    signIn: async (rawUrl, mode, fields) => {
+      const url = normalizeUrl(rawUrl);
+      if (!url) {
+        set({ error: 'Cloud saves are not available in this build.' });
+        return false;
+      }
+      set({ busy: true, error: null });
+      try {
+        const body = await request<Envelope<AuthData>>(
+          mode === 'register' ? '/auth/register' : '/auth/login',
+          { method: 'POST', url, body: fields },
+        );
+        return accept(url, body.data);
+      } catch (e) {
+        set({ busy: false, error: readable(e) });
+        return false;
+      }
+    },
+    signInWithGoogle: async (credential) => {
+      const url = get().url;
+      if (!url) {
+        set({ error: 'Cloud saves are not available in this build.' });
+        return false;
+      }
+      set({ busy: true, error: null });
+      try {
+        const body = await request<Envelope<AuthData>>('/auth/google', {
+          method: 'POST',
+          url,
+          body: { credential },
+        });
+        return accept(url, body.data);
+      } catch (e) {
+        set({ busy: false, error: readable(e) });
+        return false;
+      }
+    },
+    signInWithGoogleCode: async (code, redirectUri, codeVerifier) => {
+      const url = get().url;
+      if (!url) {
+        set({ error: 'Cloud saves are not available in this build.' });
+        return false;
+      }
+      set({ busy: true, error: null });
+      try {
+        const body = await request<Envelope<AuthData>>('/auth/google/callback', {
+          method: 'POST',
+          url,
+          body: { code, redirect_uri: redirectUri, code_verifier: codeVerifier },
+        });
+        return accept(url, body.data);
+      } catch (e) {
+        set({ busy: false, error: readable(e) });
+        return false;
+      }
+    },
+    adoptAuth: (user, token) => {
+      accept(get().url, { user, token });
+    },
+  };
+});
 
 /** A message for the player, in English like the rest of the game's own text. */
 export function readable(e: unknown): string {

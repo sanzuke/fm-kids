@@ -1,4 +1,4 @@
-import type { Attr, Club, Fixture, GameState, Player, Pos, Step, TableRow } from './types';
+import type { Attr, Club, Fixture, GameState, Player, Pos, SponsorDeal, SponsorObjective, SponsorObjectiveKind, SponsorOffer, SponsorTier, Step, TableRow } from './types';
 import { ATTRS, ATTR_LABEL } from './types';
 import { autoLineup, fit, slotsOf, FORMATION_IDS } from './formations';
 import { calcOvr, calcSalary, calcValue, calcValue as _cv, clamp, createWorld, divName, ICONS, makePlayer, mulberry, PALETTE, ri, SQUAD_SHAPE } from './data';
@@ -149,6 +149,7 @@ function startSeason(g: GameState) {
   }
   g.cup = { teams: [g.userClub, ...others.slice(0, 15)], round: 0, winner: null };
   g.tourn = { teams: [], round: 0, winner: null };
+  if (!g.sponsor) makeSponsorOffers(g);
   prepareStep(g);
 }
 
@@ -275,15 +276,16 @@ export function makeSetup(g: GameState, clubId: number, kit: 'home' | 'away', vs
     captain = best(lineupIds.map((id) => P(g, id)))?.id ?? -1;
   }
   const lineup = lineupIds.map((id) => P(g, id));
-  if (lineup.some((p) => !p)) {
-    // safety net: fill empty slots so a match can always be played
+  {
+    // safety net: fill empty slots so a match can always be played, even if a
+    // club somehow has fewer than 11 players available (world gen, transfers…)
     const pool = pickable(sq).filter((p) => !lineupIds.includes(p.id));
-    for (let i = 0; i < lineup.length; i++) {
-      if (!lineup[i]) {
-        const p = pool.shift();
-        if (p) lineup[i] = p;
-      }
+    const src = sq.slice().sort((a, b) => b.ovr - a.ovr)[0];
+    for (let i = 0; i < 11; i++) {
+      if (lineup[i]) continue;
+      lineup[i] = pool.shift() ?? { ...src, id: -1 - i, name: `${src.name} II` };
     }
+    lineup.length = 11;
   }
   const bench = sq.filter((p) => !lineupIds.includes(p.id) && !unavailable(p)).sort((a, b) => b.ovr - a.ovr).slice(0, 7);
   let color = club.color;
@@ -417,6 +419,10 @@ export function finishUserMatch(g: GameState, f: Fixture, res: MatchResult): Use
   reward += bonus;
   addMoney(g, bonus, `${f.comp === 'friendly' ? 'Friendly' : 'Match'} reward (${outcome})`);
   lines.push(`🪙 Match reward +${bonus}`);
+  if (outcome === 'win' && f.comp !== 'friendly' && f.comp !== 'continental' && g.sponsor) {
+    addMoney(g, g.sponsor.winBonus, `Sponsor win bonus (${g.sponsor.name})`);
+    lines.push(`🤝 Sponsor win bonus +${g.sponsor.winBonus}`);
+  }
   if (f.home === me && f.comp !== 'friendly') {
     const gate = Math.round(([2000, 3000, 4500, 3500][club.stadium] ?? 2000) * (0.3 + club.rep / 100) * 0.12 * (1 + 0.2 * (g.facilities.stadium - 1)));
     reward += gate;
@@ -684,12 +690,10 @@ function completeStep(g: GameState) {
 
 // ---------- weekly processing ----------
 function weekly(g: GameState) {
-  const club = userClub(g);
   const sq = userSquad(g);
   const wages = sq.reduce((s, p) => s + (p.loan ? Math.round(p.salary * (p.loan.share / 100)) : p.salary), 0);
-  const sponsor = Math.round(30 + club.rep * 3);
   const upkeep = 8 * (g.facilities.training + g.facilities.stadium + g.facilities.youth);
-  addMoney(g, sponsor, 'Sponsor money');
+  paySponsor(g);
   addMoney(g, -wages, 'Player wages');
   addMoney(g, -upkeep, 'Facility upkeep');
 
@@ -725,6 +729,170 @@ function weekly(g: GameState) {
   g.balanceHistory.push(g.balance);
   if (g.balanceHistory.length > 60) g.balanceHistory.shift();
   fixLineup(g);
+}
+
+// ---------- sponsors ----------
+/** Kid-friendly invented brands; no real company is involved. */
+const SPONSOR_BRANDS = [
+  { name: 'Kopi Kita', icon: '☕' },
+  { name: 'Sepatu Cepat', icon: '👟' },
+  { name: 'Susu Juara', icon: '🥛' },
+  { name: 'Es Krim Pelangi', icon: '🍦' },
+  { name: 'Toko Bola', icon: '⚽' },
+  { name: 'Ayam Gembira', icon: '🍗' },
+  { name: 'Sepeda Kita', icon: '🚲' },
+  { name: 'Buku Tulis Bintang', icon: '📒' },
+  { name: 'Helm Aman', icon: '🪖' },
+  { name: 'Roti Pagi', icon: '🥐' },
+  { name: 'Pulpen Pintar', icon: '🖊️' },
+  { name: 'Bank Anak', icon: '🏦' },
+  { name: 'Jus Segar', icon: '🧃' },
+  { name: 'Lampu Terang', icon: '💡' },
+] as const;
+
+const SPONSOR_TIER: Record<SponsorTier, { base: number; perRep: number; weeks: number[]; signingWeeks: number }> = {
+  local: { base: 70, perRep: 1.8, weeks: [10, 18, 26], signingWeeks: 3 },
+  national: { base: 100, perRep: 2.6, weeks: [21, 34], signingWeeks: 4 },
+  global: { base: 160, perRep: 3.6, weeks: [42, 58], signingWeeks: 5 },
+};
+
+/** Which sponsor tiers are interested: local shops always, bigger brands as the club gets famous. */
+export function sponsorTiersFor(rep: number): SponsorTier[] {
+  const tiers: SponsorTier[] = ['local'];
+  if (rep >= 30) tiers.push('national');
+  if (rep >= 65) tiers.push('global');
+  return tiers;
+}
+
+/** Coins the club receives every week: the contract wage, or small fan donations without a sponsor. */
+export function sponsorIncome(g: GameState): number {
+  return g.sponsor ? g.sponsor.weekly : Math.round(20 + userClub(g).rep * 1.5);
+}
+
+function sponsorOffer(g: GameState, tier: SponsorTier, used: Set<string>): SponsorOffer {
+  const club = userClub(g);
+  const spec = SPONSOR_TIER[tier];
+  const weekly = Math.max(20, Math.round(((spec.base + club.rep * spec.perRep) * (0.9 + R() * 0.25)) / 5) * 5);
+  const weeks = spec.weeks[rnd(0, spec.weeks.length - 1)];
+  const free = SPONSOR_BRANDS.filter((b) => !used.has(b.name));
+  const pool = free.length ? free : SPONSOR_BRANDS;
+  const brand = pool[rnd(0, pool.length - 1)];
+  used.add(brand.name);
+  return {
+    id: g.sponsorOfferId ?? 1,
+    name: brand.name,
+    icon: brand.icon,
+    tier,
+    weekly,
+    signing: weekly * spec.signingWeeks,
+    winBonus: Math.max(5, Math.round((weekly * 0.15) / 5) * 5),
+    weeks,
+    objective: sponsorObjective(tier, weekly),
+  };
+}
+
+/** Each tier asks for a fair but different target; the bonus is worth several weeks of the deal. */
+function sponsorObjective(tier: SponsorTier, weekly: number): SponsorObjective {
+  const pool: { kind: SponsorObjectiveKind; target: number; label: string }[] =
+    tier === 'local'
+      ? [
+          { kind: 'top4', target: 4, label: 'Finish in the top 4' },
+          { kind: 'wins', target: 6, label: 'Win 6 league matches' },
+        ]
+      : tier === 'national'
+        ? [
+            { kind: 'top4', target: 4, label: 'Finish in the top 4' },
+            { kind: 'top2', target: 2, label: 'Finish in the top 2' },
+            { kind: 'cup', target: 1, label: 'Win the Kids Cup' },
+            { kind: 'wins', target: 8, label: 'Win 8 league matches' },
+          ]
+        : [
+            { kind: 'top2', target: 2, label: 'Finish in the top 2' },
+            { kind: 'champion', target: 1, label: 'Win the league' },
+            { kind: 'cup', target: 1, label: 'Win the Kids Cup' },
+          ];
+  const pick = pool[rnd(0, pool.length - 1)];
+  const mult = tier === 'global' ? 5 : tier === 'national' ? 4 : 3;
+  return { ...pick, bonus: weekly * mult };
+}
+
+/** Three fresh offers: the biggest brand interested plus two others to compare. */
+export function makeSponsorOffers(g: GameState) {
+  g.sponsorOfferId ??= 1;
+  const tiers = sponsorTiersFor(userClub(g).rep);
+  const picks: SponsorTier[] = [tiers[tiers.length - 1]];
+  while (picks.length < 3) picks.push(tiers[rnd(0, tiers.length - 1)]);
+  const used = new Set<string>();
+  g.sponsorOffers = picks.map((tier) => {
+    const o = sponsorOffer(g, tier, used);
+    g.sponsorOfferId = o.id + 1;
+    return o;
+  });
+  g.sponsorOffers.sort((a, b) => b.weekly - a.weekly);
+}
+
+/** Sign one of the offers. Returns an error message, or null when the deal is done. */
+export function signSponsor(g: GameState, offerId: number): string | null {
+  if (g.sponsor) return 'You already have a sponsor contract.';
+  const o = g.sponsorOffers?.find((x) => x.id === offerId);
+  if (!o) return 'That offer is no longer available.';
+  const deal: SponsorDeal = {
+    id: o.id, name: o.name, icon: o.icon, tier: o.tier,
+    weekly: o.weekly, signing: o.signing, winBonus: o.winBonus,
+    weeks: o.weeks, weeksLeft: o.weeks, signedSeason: g.season,
+    objective: o.objective ?? sponsorObjective(o.tier, o.weekly),
+  };
+  g.sponsor = deal;
+  g.sponsorOffers = [];
+  addMoney(g, o.signing, `Sponsor signing bonus (${o.name})`);
+  pushNews(g, 'info', `New sponsor: ${o.name} — ${o.weekly} coins a week for ${o.weeks} weeks.`);
+  return null;
+}
+
+/** Weekly sponsorship money, and the end of the contract when its last week is paid. */
+function paySponsor(g: GameState) {
+  const deal = g.sponsor;
+  if (!deal) {
+    addMoney(g, sponsorIncome(g), 'Fan club donations');
+    return;
+  }
+  addMoney(g, deal.weekly, `Sponsor money (${deal.name})`);
+  deal.weeksLeft = Math.max(0, deal.weeksLeft - 1);
+  if (deal.weeksLeft > 0) return;
+  pushNews(g, 'info', `Sponsor contract with ${deal.name} has ended. Choose a new sponsor on the Finance screen.`);
+  g.sponsor = null;
+  makeSponsorOffers(g);
+}
+
+/** Judge the sponsor's target once the season is over. */
+function checkSponsorObjective(g: GameState, pos: number, leagueWins: number): { label: string; ok: boolean; bonus: number } | null {
+  const deal = g.sponsor;
+  if (!deal) return null;
+  const o = deal.objective;
+  const ok =
+    o.kind === 'top4' ? pos <= 4 :
+    o.kind === 'top2' ? pos <= 2 :
+    o.kind === 'champion' ? pos === 1 :
+    o.kind === 'cup' ? g.cup.winner === g.userClub :
+    leagueWins >= o.target;
+  if (ok) {
+    addMoney(g, o.bonus, `Sponsor objective bonus (${deal.name})`);
+    pushNews(g, 'trophy', `Sponsor objective complete: ${deal.name} pays +${o.bonus} coins!`);
+  } else {
+    pushNews(g, 'info', `Sponsor objective missed: ${deal.name} expected a better season.`);
+  }
+  return { label: o.label, ok, bonus: o.bonus };
+}
+
+/** Older saves had a flat weekly sponsor payment; they get offers on the Finance screen instead. */
+export function ensureSponsors(g: GameState) {
+  if (g.sponsor === undefined) g.sponsor = null;
+  g.sponsorOffers ??= [];
+  g.sponsorOfferId ??= 1;
+  // contracts and offers made before objectives existed get one now
+  if (g.sponsor && !g.sponsor.objective) g.sponsor.objective = sponsorObjective(g.sponsor.tier, g.sponsor.weekly);
+  if (g.sponsorOffers.some((o) => !o.objective)) g.sponsorOffers = [];
+  if (!g.sponsor && g.sponsorOffers.length === 0) makeSponsorOffers(g);
 }
 
 export function applyTrainProgress(g: GameState, p: Player) {
@@ -912,14 +1080,22 @@ export function rejectOffer(g: GameState, offerId: number) {
   g.offers = g.offers.filter((x) => x.id !== offerId);
 }
 
+/** Minimum rating before big real-world clubs start sniffing around a player. */
+const FOREIGN_BID_OVR = 75;
+
 function genOffers(g: GameState) {
   const sq = userSquad(g).filter((p) => !p.loan);
   if (sq.length <= MIN_SQUAD) return;
   const buyers = g.clubs.filter((c) => !c.isUser && !c.foreign);
+  const foreign = g.clubs.filter((c) => c.foreign);
   const add = (p: Player, amount: number) => {
     if (g.offers.some((o) => o.playerId === p.id)) return;
-    const from = buyers[rnd(0, buyers.length - 1)].id;
-    const o = { id: g.offerId++, playerId: p.id, from, amount: round10(amount), step: g.step };
+    // big real-world clubs only come for star players, pay a premium, and not every week
+    const bigFish = p.ovr >= FOREIGN_BID_OVR && foreign.length > 0 && R() < 0.35;
+    const pool = bigFish ? foreign : buyers;
+    const from = pool[rnd(0, pool.length - 1)].id;
+    const premium = g.clubs[from].foreign ? 1.35 : 1;
+    const o = { id: g.offerId++, playerId: p.id, from, amount: round10(amount * premium), step: g.step };
     g.offers.push(o);
     pushNews(g, 'info', `${g.clubs[from].name} bid ${o.amount} coins for ${p.name}.`);
   };
@@ -930,14 +1106,14 @@ function genOffers(g: GameState) {
       if (R() < chance) add(p, Math.min(p.askPrice, p.value * (0.85 + R() * 0.3)) * (R() < 0.5 ? 1 : 0.92));
     }
   }
-  if (R() < 0.2) {
+  if (R() < 0.25) {
     const p = sq[rnd(0, sq.length - 1)];
     add(p, p.value * (1 + R() * 0.4));
   }
 }
 
 function aiTransfers(g: GameState) {
-  for (let k = 0; k < 2; k++) {
+  for (let k = 0; k < 6; k++) {
     const p = g.players[rnd(0, g.players.length - 1)];
     if (p.clubId === g.userClub || p.clubId === ACADEMY || p.clubId >= FOREIGN_BASE_ID || isForeignClub(g, p.clubId) || p.loan) continue;
     const dest = g.clubs
@@ -946,7 +1122,7 @@ function aiTransfers(g: GameState) {
     const to = dest[0];
     if (!to) continue;
     const destAvg = squadOf(g, to.id).reduce((s, q) => s + q.ovr, 0) / (squadOf(g, to.id).length || 1);
-    if (p.ovr < destAvg - 6) continue; // only sign someone who actually improves them
+    if (p.ovr < destAvg - 8) continue; // only sign someone who actually improves them
     if (p.clubId >= 0) {
       const sq = squadOf(g, p.clubId);
       if (sq.length <= 14) continue;
@@ -1003,6 +1179,7 @@ export function ensureExtras(g: GameState) {
   g.kitOwned ??= [0];
   g.continental ??= null;
   g.challenge ??= null;
+  ensureSponsors(g);
 }
 
 /** Old saves had no contracts; hand those out once. New players get one when they are created. */
@@ -1156,6 +1333,24 @@ export function checkAchievements(g: GameState) {
 }
 
 // ---------- season end ----------
+/** Keep every player's finished season before development resets the counters. */
+function recordSeasonStats(g: GameState) {
+  for (const p of g.players) {
+    if (!p.seasonApps) continue;
+    const clubName = p.clubId >= 0 ? g.clubs[p.clubId]?.name : p.clubId === ACADEMY ? 'Youth academy' : 'Free agent';
+    p.career ??= [];
+    p.career.push({
+      season: g.season,
+      club: clubName ?? 'Free agent',
+      apps: p.seasonApps,
+      goals: p.seasonGoals,
+      assists: p.seasonAssists,
+      rating: Math.round((p.seasonRating / p.seasonApps) * 100) / 100,
+    });
+    if (p.career.length > 12) p.career.shift();
+  }
+}
+
 function developPlayer(p: Player, youthBoost: number) {
   p.age++;
   const young = p.age <= 24;
@@ -1222,6 +1417,11 @@ function endSeason(g: GameState) {
     }
   }
   g.history.push({ season: g.season, div: oldDiv, pos });
+  // the sponsor's target for this season, judged while the contract still runs
+  const sponsorCheck = checkSponsorObjective(g, pos, tbl.find((r) => r.club === me)?.w ?? 0);
+  if (sponsorCheck) {
+    lines.push(sponsorCheck.ok ? `🤝 Sponsor objective met: +${sponsorCheck.bonus} coins` : '🤝 Sponsor objective missed');
+  }
   // the rival has to share your division, or there is no derby to play
   if (g.rival === undefined || g.clubs[g.rival]?.div !== club.div) {
     const near = g.clubs.filter((c) => !c.isUser && c.div === club.div).sort((a, b) => Math.abs(a.rep - club.rep) - Math.abs(b.rep - club.rep))[0];
@@ -1232,6 +1432,7 @@ function endSeason(g: GameState) {
   }
   if (club.div < 2 || result === 'promoted' || result === 'champion') g.achievements.promo_flag = g.season;
   // development
+  recordSeasonStats(g);
   const youthBoost = 0;
   for (const p of g.players) {
     if (p.loan && p.loan.season === g.season) {

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Masuk dengan Google…</title>
+    <style>
+      html, body { margin: 0; min-height: 100%; }
+      body { display: grid; place-items: center; min-height: 100vh; background: linear-gradient(180deg, #1d2b53, #2d4a7a 60%, #1d2b53); color: #fff; font-family: "Fredoka", "Trebuchet MS", system-ui, sans-serif; }
+      p { padding: 20px; font-size: 16px; opacity: .9; text-align: center; }
+      p::before { content: "☁️"; display: block; margin-bottom: 10px; font-size: 42px; animation: pulse 1.2s ease-in-out infinite; }
+      @keyframes pulse { 0%, 100% { transform: scale(.92); opacity: .65; } 50% { transform: scale(1); opacity: 1; } }
+    </style>
+  </head>
+  <body>
+    <p>Mengembalikan ke game…</p>
+    <script>
+      // Keep Google's one-time code and state, but let the game's own callback screen finish
+      // the exchange. The relative URL keeps any base path the game is published under.
+      (function () {
+        var target = new URL('../../../', window.location.href);
+        var query = window.location.search;
+        if (query) target.search = query;
+        target.searchParams.set('google_callback', '1');
+        window.location.replace(target.toString());
+      })();
+    </script>
+  </body>
+</html>

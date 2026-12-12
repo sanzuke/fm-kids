@@ -2,11 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useG, useStore } from '../store';
 import { Btn, Logo, Modal, OvrBadge, PosBadge, ShirtNo } from './kit';
 import { MatchEngine, type MatchResult, MATCH_SECONDS } from '../game/engine';
+import type { ReactNode } from 'react';
 import { MatchController, type MatchMode } from '../match/controller';
 import { finishUserMatch, matchSetups, playFriendly, playContinental, userFixture, P, type UserMatchOutcome } from '../game/world';
 import type { Fixture } from '../game/types';
 import { matchAmbience, sfx } from '../audio';
+import { FullscreenButton } from './Fullscreen';
 import { t, tx } from '../i18n';
+import { getMatchStyle, setMatchStyle, MATCH_STYLES, type MatchStyle } from '../match/styles';
 
 interface Snap {
   minute: number;
@@ -31,7 +34,7 @@ function snap(ctl: MatchController): Snap {
   };
 }
 
-function StatsPanel({ engine, res }: { engine: MatchEngine; res: MatchResult }) {
+function StatsPanel({ engine, res, extra }: { engine: MatchEngine; res: MatchResult; extra?: ReactNode }) {
   const [h, a] = engine.setups;
   const rows: [string, number, number][] = [
     ['Possession %', res.stats[0].poss, res.stats[1].poss], ['Shots', res.stats[0].shots, res.stats[1].shots],
@@ -44,15 +47,24 @@ function StatsPanel({ engine, res }: { engine: MatchEngine; res: MatchResult }) 
   const best = res.players.slice().sort((p, q) => q.rating - p.rating)[0];
   return (
     <div>
-      <div className="statrow" style={{ fontSize: 14 }}><b>{h.name}</b><span /><b>{a.name}</b></div>
-      {rows.map(([l, x, y]) => (
-        <div className="statrow" key={l}>
-          <span>{x}</span><span className="muted">{t(l)}</span><span>{y}</span>
-          <div className="sbar"><i style={{ width: `${(x / Math.max(1, x + y)) * 100}%`, background: h.color }} /><i style={{ width: `${(y / Math.max(1, x + y)) * 100}%`, background: a.color }} /></div>
+      <div className="ft-cols">
+        <div>
+          <div className="statrow" style={{ fontSize: 14 }}><b>{h.name}</b><span /><b>{a.name}</b></div>
+          {rows.map(([l, x, y]) => (
+            <div className="statrow" key={l}>
+              <span>{x}</span><span className="muted">{t(l)}</span><span>{y}</span>
+              <div className="sbar"><i style={{ width: `${(x / Math.max(1, x + y)) * 100}%`, background: h.color }} /><i style={{ width: `${(y / Math.max(1, x + y)) * 100}%`, background: a.color }} /></div>
+            </div>
+          ))}
         </div>
-      ))}
-      {goals.length > 0 && <div style={{ marginTop: 8 }}>{goals.map((e, i) => <div key={i} className="news">{tx(e.text)}</div>)}</div>}
-      {best && <p style={{ marginTop: 8 }}>⭐ <b>{t('Player of the match:')}</b> {best.name} ({best.rating})</p>}
+        <div>
+          {goals.length > 0 && <h3 style={{ marginBottom: 4 }}>{t('⚽ Goals')}</h3>}
+          {goals.length > 0 && <div>{goals.map((e, i) => <div key={i} className="news">{tx(e.text)}</div>)}</div>}
+          {extra && <div style={{ marginTop: 8 }}>{extra}</div>}
+          {best && <p style={{ marginTop: 8 }}>⭐ <b>{t('Player of the match:')}</b> {best.name} ({best.rating})</p>}
+          {goals.length === 0 && !best && <p className="hint">{t('No goals in this match.')}</p>}
+        </div>
+      </div>
     </div>
   );
 }
@@ -76,6 +88,7 @@ export function MatchScreen() {
   const [speed, setSpeed] = useState(1);
   const [cur, setCur] = useState<MatchMode>(mode);
   const [cam, setCam] = useState<'follow' | 'wide'>('follow');
+  const [style, setStyle] = useState<MatchStyle>(() => getMatchStyle());
   const [subOpen, setSubOpen] = useState(false);
   const [subOut, setSubOut] = useState<number | null>(null);
   const [outcome, setOutcome] = useState<UserMatchOutcome | null>(null);
@@ -98,7 +111,7 @@ export function MatchScreen() {
         type: Phaser.AUTO, parent: el, backgroundColor: '#1d2b53', audio: { noAudio: true },
         scale: { mode: Phaser.Scale.RESIZE, width: el.clientWidth || 800, height: el.clientHeight || 500 },
         scene: [SM.MatchScene], render: { antialias: true },
-        callbacks: { preBoot: (gm) => gm.registry.set('ctl', ctl) },
+        callbacks: { preBoot: (gm) => { gm.registry.set('ctl', ctl); gm.registry.set('sponsor', g.sponsor ? { name: g.sponsor.name, icon: g.sponsor.icon } : null); } },
       });
     })();
     return () => {
@@ -199,6 +212,9 @@ export function MatchScreen() {
           <Team i={1} />
           <div className="sb-time">{done ? t('FT') : ht ? t('HT') : clock}</div>
         </div>
+        {g.sponsor && mode !== 'quick' && (
+          <div className="sponsor-strip">🤝 {t('Sponsor')}: {g.sponsor.icon} {g.sponsor.name}</div>
+        )}
         <div className="ticker">{s.feed.map((f) => <div key={f.id}>{tx(f.text)}</div>)}</div>
         {mode === 'quick' && <div className="overlay" style={{ background: 'linear-gradient(#4cc9f0,#d8f7d0)' }} />}
 
@@ -225,7 +241,7 @@ export function MatchScreen() {
 
         {done && res && (
           <div className="overlay">
-            <div className="card pop" style={{ maxWidth: 540, width: '100%' }}>
+            <div className="card pop ft-card">
               <h2 style={{ textAlign: 'center', fontSize: 26 }}>
                 {outcome?.outcome === 'win' ? t('🎉 Victory!') : outcome?.outcome === 'loss' ? t('😢 Defeat') : t('🤝 Draw')}
               </h2>
@@ -233,9 +249,10 @@ export function MatchScreen() {
                 {hs.name} {res.score[0]} – {res.score[1]} {as.name}
               </div>
               {fixture.pens && <p style={{ textAlign: 'center', fontWeight: 600 }}>{t('Penalty shoot-out: {a} – {b}', { a: fixture.pens[0], b: fixture.pens[1] })}</p>}
-              <StatsPanel engine={e} res={res} />
-              {outcome && <div style={{ marginTop: 8 }}>{outcome.lines.map((l, i) => <div key={i} className="chip" style={{ margin: 2 }}>{tx(l)}</div>)}</div>}
-              <div className="row" style={{ marginTop: 12, justifyContent: 'center' }}>
+              <div className="ft-body">
+                <StatsPanel engine={e} res={res} extra={outcome && outcome.lines.map((l, i) => <div key={i} className="chip" style={{ margin: 2 }}>{tx(l)}</div>)} />
+              </div>
+              <div className="row" style={{ marginTop: 12, justifyContent: 'center', flexShrink: 0 }}>
                 <Btn kind="green" onClick={() => go('dashboard')}>{t('Continue ➜')}</Btn>
               </div>
             </div>
@@ -245,12 +262,17 @@ export function MatchScreen() {
 
       <div className="controls">
         <Btn small kind="ghost" onClick={exit}>{t('⬅ Exit')}</Btn>
+        <FullscreenButton className="btn ghost small" />
         {mode !== 'quick' && !done && (
           <>
             <Btn small kind={s.paused ? 'green' : 'ghost'} onClick={togglePause}>{s.paused ? t('▶ Play') : t('⏸ Pause')}</Btn>
             {[1, 2, 4].map((v) => <Btn key={v} small kind={speed === v && cur === 'watch' ? 'blue' : 'ghost'} onClick={() => { setSp(v); ctl.mode = 'watch'; setCur('watch'); }}>{v}x</Btn>)}
             <Btn small kind={cur === 'highlights' ? 'blue' : 'ghost'} onClick={() => { ctl.mode = cur === 'highlights' ? 'watch' : 'highlights'; setCur(ctl.mode); }}>{t('✨ Highlights')}</Btn>
             <Btn small kind="ghost" onClick={() => { const n = cam === 'follow' ? 'wide' : 'follow'; ctl.camMode = n; setCam(n); window.dispatchEvent(new Event('resize')); }}>{cam === 'follow' ? t('🔭 Wide view') : t('🔍 Close view')}</Btn>
+            <Btn small kind={style !== 'klasik' ? 'blue' : 'ghost'} title={t('Player animation style')}
+              onClick={() => { const n = MATCH_STYLES[(MATCH_STYLES.indexOf(style) + 1) % MATCH_STYLES.length]; setMatchStyle(n); setStyle(n); }}>
+              {t('🎨 {style}', { style: t(style === 'klasik' ? 'Classic' : style === 'chibi' ? 'Chibi' : 'Tactics board') })}
+            </Btn>
             <Btn small kind="ghost" disabled={s.subs[userSide] <= 0} onClick={() => { ctl.paused = true; setSubOpen(true); }}>{t('🔄 Sub ({n})', { n: s.subs[userSide] })}</Btn>
             <Btn small kind="red" onClick={() => { ctl.skipToEnd(); setS(snap(ctl)); }}>{t('⏩ Skip to end')}</Btn>
           </>

@@ -5,6 +5,7 @@ import { COLORS, ICONS, STADIUMS } from '../game/data';
 import { sfx, wantMusic } from '../audio';
 import { t } from '../i18n';
 import { fetchCatalogueClubs, fetchCataloguePlayers, readable, useServer, type CatalogueClub } from '../api/server';
+import { CloudMenuButton } from './CloudSync';
 
 export function Splash() {
   const go = useStore((s) => s.go);
@@ -33,13 +34,14 @@ export function Menu() {
       <div className="menu-box fade">
         <div className="title-logo" style={{ animation: 'none' }}>Kids Football<small>MANAGER</small></div>
         {hasSave && <Btn kind="green" onClick={() => !load() && say('Save file could not be loaded.')}>{t('▶ Continue')}</Btn>}
+        <CloudMenuButton />
         <Btn onClick={() => (hasSave ? setConfirm(true) : go('create'))}>{t('⭐ New Game')}</Btn>
         <Btn kind="blue" onClick={() => setHow(true)}>{t('❓ How to Play')}</Btn>
         <LangPicker />
       </div>
       {confirm && (
         <Modal title={t('Start a new game?')} onClose={() => setConfirm(false)}>
-          <p>{t('Your saved club will be replaced when you create a new one.')}</p>
+          <p>{t('Your saved club will be replaced when you create a new one. If you are signed in to the cloud, the cloud copy is replaced too.')}</p>
           <div className="row" style={{ marginTop: 12 }}>
             <Btn kind="red" onClick={() => go('create')}>{t('Yes, new club')}</Btn>
             <Btn kind="ghost" onClick={() => setConfirm(false)}>{t('Keep my save')}</Btn>

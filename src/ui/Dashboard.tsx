@@ -30,6 +30,20 @@ export function Dashboard() {
   return (
     <div className="wrap fade">
       <PageTitle icon="🏠" title={club.name} sub={`${t('Season {n}', { n: g.season })} · ${tx(divName(club.div))} · ${step ? tx(step.label) : t('Season over')}`} right={<Logo icon={club.icon} color={club.color} color2={club.color2} size={56} />} />
+      {g.offers.length > 0 && (
+        <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14, background: 'linear-gradient(120deg,#fff7d6,#ffffff)', cursor: 'pointer' }} onClick={() => go('transfers')}>
+          <span style={{ fontSize: 28 }}>💱</span>
+          <div className="grow"><b>{t('{n} transfer offer{s} waiting!', { n: g.offers.length, s: g.offers.length === 1 ? '' : 's' })}</b><div className="hint">{t('Other clubs want to buy your players — review them before they expire (3 weeks).')}</div></div>
+          <span className="tag orange">{t('Review')}</span>
+        </div>
+      )}
+      {!g.sponsor && (
+        <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14, background: '#fff5c7', cursor: 'pointer' }} onClick={() => go('finance')}>
+          <span style={{ fontSize: 28 }}>🤝</span>
+          <div className="grow"><b>{t('No sponsor yet')}</b><div className="hint">{t('Open Finance and sign a sponsor contract to earn coins every week.')}</div></div>
+          <span className="tag green">{t('Choose')}</span>
+        </div>
+      )}
       <div className="grid g3" style={{ marginBottom: 14 }}>
         <div className="card tile"><small>{t('👥 Players')}</small><span className="big-num">{sq.length}</span></div>
         <div className="card tile"><small>{t('🪙 Club coins')}</small><span className="big-num">{Math.round(g.balance).toLocaleString()}</span></div>

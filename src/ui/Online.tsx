@@ -3,20 +3,22 @@
 import { useEffect, useState } from 'react';
 import { useG, useStore } from '../store';
 import { Btn } from './kit';
-import { checkServer, readable, useServer, type GameSaveSummary, listGameSaves, createCloudSave, updateCloudSave, loadCloudSave, deleteCloudSave } from '../api/server';
+import { checkServer, readable, useServer, type GameSaveSummary, listGameSaves, createCloudSave, updateCloudSave, deleteCloudSave } from '../api/server';
+import { AUTO_SAVE_NAME, openCloudSave, useCloudSync } from '../api/cloudSync';
+import { googleClientId } from '../api/googleAuth';
+import { GoogleSignIn } from './GoogleSignIn';
 import { sfx } from '../audio';
 import { t, tx } from '../i18n';
 
 type Mode = 'login' | 'register';
 
 /**
- * Optional sign-in for cloud saves. The backend address belongs to the build, so there is no
- * address field: the player never configures a server, and everything except keeping saves
- * online works without an account.
+ * The sign-in fields, shared by the settings card and the menu's cloud dialog. The backend
+ * address belongs to the build, so the player signs in with Google or an email and password.
  */
-export function ServerConnect() {
-  const { url, token, user, busy, error, signIn, signOut, setError } = useServer();
-  const { saveNow, say } = useStore();
+export function SignInForm({ onSignedIn }: { onSignedIn?: () => void }) {
+  const { url, busy, error, signIn, setError } = useServer();
+  const say = useStore((s) => s.say);
   const [mode, setMode] = useState<Mode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -41,18 +43,6 @@ export function ServerConnect() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url]);
 
-  if (token) {
-    return (
-      <div className="card">
-        <h2>{t('☁️ Cloud account')}</h2>
-        <p className="hint">{t('Signed in as {name}. Cloud saves are synced with the game server; real players load on their own and need no account.', { name: user?.email ?? '' })}</p>
-        <div className="row" style={{ marginTop: 8 }}>
-          <Btn small kind="ghost" onClick={() => { saveNow(); signOut(); say('Signed out.'); }}>{t('Sign out')}</Btn>
-        </div>
-      </div>
-    );
-  }
-
   const submit = async () => {
     setError(null);
     setFormError(null);
@@ -76,6 +66,7 @@ export function ServerConnect() {
     if (ok) {
       sfx.good();
       say('Signed in. ☁️');
+      onSignedIn?.();
     } else {
       // a failed attempt may mean the server went away; keep the status line honest
       void probe();
@@ -85,12 +76,19 @@ export function ServerConnect() {
   const message = formError ?? error;
 
   return (
-    <div className="card">
-      <h2>{t('☁️ Cloud account')}</h2>
+    <>
       {!url ? (
         <p className="hint">{t('Cloud saves are not set up in this build. Everything else works offline and the real players still load on their own.')}</p>
       ) : (
         <p className="hint">{t('Signing in is optional: it only keeps saves online. Real players, the transfer market and the rest of the game never ask for an account.')}</p>
+      )}
+      {url && googleClientId && (
+        <div style={{ marginTop: 10 }}>
+          <div style={{ pointerEvents: busy ? 'none' : undefined, opacity: busy ? 0.6 : 1 }}>
+            <GoogleSignIn disabled={busy} />
+          </div>
+          <div className="or-divider"><span>{t('or use email')}</span></div>
+        </div>
       )}
       <div
         className="grid g3"
@@ -118,7 +116,32 @@ export function ServerConnect() {
           <Btn small kind="ghost" onClick={() => void probe()}>{t('Try again')}</Btn>
         )}
       </div>
-      <p className="hint" style={{ marginTop: 8 }}>{t('Your save stays on this device; only the saves you upload are stored online.')}</p>
+      <p className="hint" style={{ marginTop: 8 }}>{t('Your save stays on this device. With automatic sync on, the latest career is also kept online.')}</p>
+    </>
+  );
+}
+
+/** The settings card: sign in once, then the game keeps the career in step on its own. */
+export function ServerConnect() {
+  const { token, user, signOut } = useServer();
+  const { saveNow, say } = useStore();
+
+  if (token) {
+    return (
+      <div className="card">
+        <h2>{t('☁️ Cloud account')}</h2>
+        <p className="hint">{t('Signed in as {name}. Cloud saves are synced with the game server; real players load on their own and need no account.', { name: user?.email ?? '' })}</p>
+        <div className="row" style={{ marginTop: 8 }}>
+          <Btn small kind="ghost" onClick={() => { saveNow(); signOut(); say('Signed out.'); }}>{t('Sign out')}</Btn>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="card">
+      <h2>{t('☁️ Cloud account')}</h2>
+      <SignInForm />
     </div>
   );
 }
@@ -183,7 +206,13 @@ export function CloudSaves() {
     setBusy(true);
     setError(null);
     try {
-      adopt(await loadCloudSave(s.id));
+      const world = await openCloudSave(s);
+      if (!world) {
+        setError(useCloudSync.getState().error);
+        sfx.bad();
+        return;
+      }
+      adopt(world);
       lastCloudName = s.name;
       setName(s.name);
       sfx.good();
@@ -220,6 +249,7 @@ export function CloudSaves() {
       ) : (
         <>
           <p className="hint">{t('Keep this playthrough on the server. Each save is its own world, and only you can open it.')}</p>
+          <p className="hint">{t('Automatic sync above keeps the latest career online. Use this card for extra named copies.')}</p>
           <div className="row" style={{ marginTop: 8, flexWrap: 'wrap' }}>
             <label className="f grow" style={{ minWidth: 180 }}>{t('Save name')}
               <input type="text" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />

@@ -1,11 +1,14 @@
 import { useG, useStore } from '../store';
 import { Bar, Btn, Coins, LangPicker, LineChart, PageTitle, PlayerCard, Stars, Logo } from './kit';
-import { KIT_PATTERNS, ACHIEVEMENTS, buyKit, facilityCost, kitPrice, upgradeFacility, userClub, userSquad, wearKit } from '../game/world';
+import { KIT_PATTERNS, ACHIEVEMENTS, buyKit, facilityCost, kitPrice, signSponsor, sponsorIncome, upgradeFacility, userClub, userSquad, wearKit } from '../game/world';
+import type { SponsorTier } from '../game/types';
 import { rarity } from '../game/data';
 import { configureAudio, sfx, wantMusic } from '../audio';
 import { Jersey } from './kit';
 import { t, tx } from '../i18n';
 import { CloudSaves, ServerConnect } from './Online';
+import { CloudSyncCard } from './CloudSync';
+import { FullscreenButton, isStandalone } from './Fullscreen';
 
 const FAC: { k: 'training' | 'stadium' | 'youth'; icon: string; name: string; desc: string }[] = [
   { k: 'training', icon: '🏋️', name: 'Training ground', desc: 'Players improve faster every week.' },
@@ -16,18 +19,77 @@ const FAC: { k: 'training' | 'stadium' | 'youth'; icon: string; name: string; de
 export function Finance() {
   const g = useG();
   const { commit, say } = useStore();
-  const club = userClub(g);
   const sq = userSquad(g);
   const wages = sq.reduce((s, p) => s + (p.loan ? Math.round(p.salary * (p.loan.share / 100)) : p.salary), 0);
-  const sponsor = Math.round(30 + club.rep * 3);
+  const income = sponsorIncome(g);
+  const deal = g.sponsor ?? null;
+  const offers = g.sponsorOffers ?? [];
   const upkeep = 8 * (g.facilities.training + g.facilities.stadium + g.facilities.youth);
+  const tierName = (tier: SponsorTier) => t(tier === 'local' ? 'Local sponsor' : tier === 'national' ? 'National sponsor' : 'Global sponsor');
   return (
     <div className="wrap fade">
       <PageTitle icon="💰" title={t('Club Finance')} sub={t('Earn coins by winning, then invest wisely!')} right={<span className="chip big-num" style={{ fontSize: 22 }}><Coins n={g.balance} /></span>} />
       <div className="grid g2">
+        <div className="card" style={{ gridColumn: '1 / -1' }}>
+          <h2>🤝 {t('Sponsor contract')}</h2>
+          {deal ? (
+            <>
+              <div className="row" style={{ alignItems: 'center', marginBottom: 8 }}>
+                <span style={{ fontSize: 42 }}>{deal.icon}</span>
+                <div className="grow">
+                  <b style={{ fontSize: 19 }}>{deal.name}</b>
+                  <div className="hint">{tierName(deal.tier)} · {t('Signed in season {n}', { n: deal.signedSeason })}</div>
+                </div>
+                <span className="tag green">{t('Active')}</span>
+              </div>
+              <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 8 }}>
+                <div className="card" style={{ padding: 10 }}>
+                  <div className="hint">{t('Every week')}</div>
+                  <b style={{ fontSize: 20, color: 'var(--green-d)' }}>+<Coins n={deal.weekly} /></b>
+                </div>
+                <div className="card" style={{ padding: 10 }}>
+                  <div className="hint">{t('Win bonus')}</div>
+                  <b style={{ fontSize: 20, color: 'var(--green-d)' }}>+<Coins n={deal.winBonus} /></b>
+                </div>
+                <div className="card" style={{ padding: 10 }}>
+                  <div className="hint">{t('Signing bonus')}</div>
+                  <b style={{ fontSize: 20 }}><Coins n={deal.signing} /></b>
+                </div>
+                <div className="card" style={{ padding: 10 }}>
+                  <div className="hint">{t('Weeks left')}</div>
+                  <b style={{ fontSize: 20, color: deal.weeksLeft <= 3 ? 'var(--orange)' : undefined }}>{deal.weeksLeft} / {deal.weeks}</b>
+                </div>
+                <div className="card" style={{ padding: 10, gridColumn: '1 / -1' }}>
+                  <div className="hint">{t('Sponsor objective')}</div>
+                  <b>{tx(deal.objective.label)}</b> <span className="tag green">+<Coins n={deal.objective.bonus} /></span>
+                  <div className="hint">{t('Checked at the end of every season while the contract runs.')}</div>
+                </div>
+              </div>
+              <div style={{ margin: '10px 0 4px' }}><Bar value={deal.weeks - deal.weeksLeft} max={deal.weeks} color="var(--purple)" /></div>
+              <p className="hint">{t('The contract pays every week, plus the win bonus for every win. When it ends, new offers arrive here.')}</p>
+            </>
+          ) : (
+            <>
+              <p className="hint">{t('No sponsor yet. Pick a contract to earn coins every week.')}</p>
+              {offers.map((o) => (
+                <div key={o.id} className="news" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 30 }}>{o.icon}</span>
+                  <span className="grow">
+                    <b>{o.name}</b> <span className="chip">{tierName(o.tier)}</span>
+                    <div className="hint">{t('{n} coins a week · {w} weeks · +{b} per win', { n: o.weekly, w: o.weeks, b: o.winBonus })}</div>
+                    <div className="hint">🎯 {tx(o.objective.label)} · <b>+<Coins n={o.objective.bonus} /></b></div>
+                  </span>
+                  <span className="chip" style={{ whiteSpace: 'nowrap' }}>{t('Signing bonus: {n}', { n: o.signing })}</span>
+                  <Btn small kind="green" onClick={() => { let e: string | null = null; commit((x) => { e = signSponsor(x, o.id); }); if (e) { say(e); sfx.bad(); } else { say(t('{n} is now our main sponsor!', { n: o.name })); sfx.coin(); } }}>{t('Sign contract')}</Btn>
+                </div>
+              ))}
+              {offers.length === 0 && <p className="muted">{t('New offers arrive when the club is more famous.')}</p>}
+            </>
+          )}
+        </div>
         <div className="card">
           <h2>{t('Every week')}</h2>
-          <div className="news"><span>➕</span><span className="grow">{t('Sponsors')}</span><b style={{ color: 'var(--green-d)' }}>+{sponsor}</b></div>
+          <div className="news"><span>➕</span><span className="grow">{deal ? t('Sponsor money ({name})', { name: deal.name }) : t('Fan club donations')}</span><b style={{ color: 'var(--green-d)' }}>+{income}</b></div>
           <div className="news"><span>➖</span><span className="grow">{t('Player wages')}</span><b style={{ color: 'var(--red)' }}>-{wages}</b></div>
           <div className="news"><span>➖</span><span className="grow">{t('Facility upkeep')}</span><b style={{ color: 'var(--red)' }}>-{upkeep}</b></div>
           <div className="news"><span>🎟️</span><span className="grow">{t('Home games bring ticket sales & win bonuses')}</span></div>
@@ -154,17 +216,27 @@ export function Settings() {
           </div>
         </div>
         <div className="card">
+          <h2>{t('📱 Fullscreen on a phone')}</h2>
+          <p className="hint">{isStandalone() ? t('You are already playing from the home screen — no browser bars here.') : t('Open the game without browser bars. On iPhone, share this page and choose "Add to Home Screen".')}</p>
+          <div className="row" style={{ marginTop: 8 }}>
+            {!isStandalone() && <FullscreenButton className="btn small" />}
+          </div>
+        </div>
+        <div className="card">
           <h2>{t('💾 Save')}</h2>
           <p className="hint">{t('Your game saves automatically on this device.')}</p>
           <div className="row" style={{ marginTop: 8 }}>
             <Btn kind="green" onClick={() => { saveNow(); say('Game saved! 💾'); }}>{t('💾 Save now')}</Btn>
-            <Btn kind="red" onClick={() => { if (window.confirm(t('Delete your club and start over?'))) wipe(); }}>{t('🗑️ Delete save')}</Btn>
+            <Btn kind="red" onClick={() => { if (window.confirm(t('Delete your club on this device and start over? A cloud save is not deleted.'))) wipe(); }}>{t('🗑️ Delete save')}</Btn>
           </div>
         </div>
         <div className="card">
           <h2>{t('Manager')}</h2>
           <label className="f">{t('Your name')}<input type="text" maxLength={16} value={g.manager} onChange={(e) => commit((x) => { x.manager = e.target.value; })} /></label>
           <p className="hint" style={{ marginTop: 8 }}>{t('Kids Football Manager · invented and real players side by side.')}</p>
+        </div>
+        <div style={{ gridColumn: '1 / -1' }}>
+          <CloudSyncCard />
         </div>
         <div style={{ gridColumn: '1 / -1' }}>
           <ServerConnect />
