@@ -903,5 +903,13 @@ export const id: Dictionary = {
     '{n} minutes ago': '{n} menit lalu',
     '{n} hours ago': '{n} jam lalu',
     '{n} days ago': '{n} hari lalu',
+    '🕹️ Be a Legend': '🕹️ Main sebagai Legenda',
+    '🕹️ {name}': '🕹️ {name}',
+    'Back to manager': 'Kembali jadi manajer',
+    'Choose the player you want to control.': 'Pilih pemain yang ingin kamu kontrol.',
+    'WASD / arrows · E pass · Space shoot · Shift sprint': 'WASD / panah · E oper · Spasi tembak · Shift lari cepat',
+    'Player left the pitch — legend control ended.': 'Pemain keluar lapangan — kontrol legenda berakhir.',
+    'Up': 'Atas', 'Left': 'Kiri', 'Down': 'Bawah', 'Right': 'Kanan',
+    'Pass': 'Oper', 'Shoot': 'Tembak', 'Sprint': 'Lari cepat',
   },
 };

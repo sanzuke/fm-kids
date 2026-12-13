@@ -111,6 +111,13 @@ export interface Ball {
   taker: Agent | null;
 }
 
+export interface PlayerInput {
+  x: number; y: number;
+  sprint: boolean;
+  pass: boolean;
+  shoot: boolean;
+}
+
 export interface MatchEvent {
   t: number;
   min: number;
@@ -184,6 +191,9 @@ export class MatchEngine {
   scorerAgent: Agent | null = null;
   scorerSide: 0 | 1 = 0;
   onEvent: ((e: MatchEvent) => void) | null = null;
+  /** "Be a Legend": the single agent under direct player control, if any. */
+  controlled: Agent | null = null;
+  input: PlayerInput = { x: 0, y: 0, sprint: false, pass: false, shoot: false };
   possTicks: [number, number] = [0, 0];
   private nextId = 0;
   private clock = 0; // tick counter for noise
@@ -220,6 +230,53 @@ export class MatchEngine {
   }
   private endDefender(end: 0 | 1): 0 | 1 {
     return (this.half === 1 ? end : 1 - end) as 0 | 1;
+  }
+
+  setControlled(a: Agent | null) {
+    this.controlled = a;
+    this.input.x = 0;
+    this.input.y = 0;
+    this.input.sprint = false;
+    this.input.pass = false;
+    this.input.shoot = false;
+  }
+
+  /** Direct movement + one-touch actions for the controlled legend. */
+  private driveControlled(a: Agent, dt: number, maxSp: number) {
+    const inp = this.input;
+    const b = this.ball;
+    const mag = Math.hypot(inp.x, inp.y);
+    let dx = mag > 0.08 ? inp.x / mag : 0;
+    let dy = mag > 0.08 ? inp.y / mag : 0;
+    if (b.dead > 0 && b.taker !== a) { dx = 0; dy = 0; }
+    else if (b.dead > 0 && b.taker === a) {
+      const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      dx = (b.x - a.x) / d; dy = (b.y - a.y) / d;
+    }
+    const speed = maxSp * (inp.sprint ? 1.18 : 0.94);
+    this.steer(a, a.x + dx * 10, a.y + dy * 10, speed, dt);
+    if (Math.abs(a.vx) > 0.3) a.face = a.vx > 0 ? 1 : -1;
+    else if (mag > 0.08) a.face = dx > 0 ? 1 : -1;
+    const sp = Math.hypot(a.vx, a.vy);
+    a.state = sp < 0.5 ? 'idle' : inp.sprint || sp > 6 ? 'run' : 'walk';
+
+    if (b.owner === a && this.phase === 'play' && b.dead <= 0) {
+      if (inp.shoot) {
+        inp.shoot = false;
+        let pressure = 99;
+        for (const o of this.agents) if (o.side !== a.side) pressure = Math.min(pressure, dist(a.x, a.y, o.x, o.y));
+        this.shoot(a, pressure);
+        return;
+      }
+      if (inp.pass) {
+        inp.pass = false;
+        const opt = this.bestPass(a, this.setups[a.side], false);
+        if (opt) this.pass(a, opt, this.setups[a.side]);
+      }
+    } else {
+      inp.pass = false;
+      inp.shoot = false;
+    }
   }
 
   private makeAgent(side: 0 | 1, slot: number, player: Player, slotPos: Pos, hu: number, hv: number): Agent {
@@ -357,6 +414,7 @@ export class MatchEngine {
     na.y = -1.5;
     na.state = 'run';
     this.agents.push(na);
+    if (this.controlled === out) this.controlled = na;
     setup.lineup[slot] = inP;
     setup.bench = setup.bench.filter((p) => p.id !== inP.id);
     this.emit('sub', side, `🔄 ${this.minute}' ${inP.name} replaces ${out.player.name}`, inP.id);
@@ -376,6 +434,7 @@ export class MatchEngine {
     a.state = 'walk';
     const i = this.agents.indexOf(a);
     if (i >= 0) this.agents.splice(i, 1);
+    if (this.controlled === a) this.controlled = null;
     this.leaving.push(a);
     this.retired.push(a);
   }
@@ -419,6 +478,7 @@ export class MatchEngine {
   // ---------- main step ----------
   step(dt: number) {
     if (this.phase === 'ft' || this.phase === 'ht') return;
+    if (this.controlled && !this.agents.includes(this.controlled)) this.controlled = null;
     this.clock += dt;
     this.phaseT += dt;
 
@@ -578,6 +638,11 @@ export class MatchEngine {
       return;
     }
 
+    if (a === this.controlled && this.phase === 'play') {
+      this.driveControlled(a, dt, maxSp);
+      return;
+    }
+
     const isGK = a.slotPos === 'GK';
     let tx: number;
     let ty: number;
@@ -732,6 +797,7 @@ export class MatchEngine {
     }
     const a = b.owner;
     if (!a) return;
+    if (a === this.controlled) return; // direct control replaces the AI decision maker
     if (a.state === 'fallen' || a.stun > 0) return;
     a.think -= dt;
     if (a.think > 0) return;

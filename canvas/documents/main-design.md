@@ -10,7 +10,9 @@ Vite + TypeScript, React (menus/dashboards), Zustand (state, saved to localStora
 Splash, Main Menu, Create Club, Dashboard, Squad, Formation & Tactics (drag/drop), Match, Transfer Market, Player Profile, Training, League, Schedule, Finance, Trophy Room, Settings.
 
 ## Match
-Real-time simulation of 22 agents + ball (formation positions, attack/defend shifts, pass/shoot/tackle/intercept, keeper dives, simple offside, goals, celebration, substitutions). Modes: Watch, Highlights, Quick. Speeds 1/2/4x, pause. Score and stats derive from the sim.
+Real-time simulation of 22 agents + ball (formation positions, attack/defend shifts, pass/shoot/tackle/intercept, keeper dives, simple offside, goals, celebration, substitutions). Modes: Watch, Highlights, Quick. Speeds 1/2/4x, pause. At half time both teams swap ends and every direction-dependent rule follows. Score and stats derive from the sim.
+
+**Be a Legend (experimental, feature branch):** instead of only watching, the player may take direct control of one outfield player from their own team. WASD/arrow keys or an on-screen pad move the hero, `E` passes, `Space` shoots, `Shift` sprints; the camera follows the hero and the rest of both teams stay AI-controlled. Passes and shots use the normal simulation rules, so goals and statistics count exactly as in manager mode. If the controlled player is substituted, sent off or injured, control moves to the replacement or returns to manager mode.
 
 ## Art / asset list
 | Asset | Role | Source | Destination |
@@ -29,6 +31,7 @@ Sponsors are contracts, not an automatic payment: the Finance screen offers thre
 ## Implementation notes
 - Title key art generated (assets/generated → public/art/title.png), used by splash and menu.
 - Players are procedural frame-based sprite sheets (8 anims, 29 frames) drawn per kit at runtime; each 96x96 frame is rendered from a 64-unit design space so faces, hair, collars, crests, shorts, socks, boots and goalkeeper gloves stay crisp, and the captain wears a yellow armband. The ball is a 28px code-drawn texture with pentagon panels. Logos, jerseys, avatars and cards are SVG. No mockup board was generated.
+- Be a Legend: `MatchEngine.controlled` and `MatchEngine.input` hold the directly controlled agent and the current movement/action state; `MatchController` feeds keyboard and touch input into them. `driveAgent` delegates movement and one-touch pass/shoot to the hero, while `updateOwner` skips AI decisions for that agent. `MatchScene` follows the hero instead of the ball when control is active. The manager game remains available by pressing **Back to manager**.
 - Season: 3 divisions x 8 clubs, 14 league rounds + 4 cup rounds + 3 tournament rounds; promotion/relegation 2 up / 2 down.
 - Real players: `npm run import:players` (needs `API_FOOTBALL_TOKEN`) writes `src/game/realPlayers.json` from API-Football; about 40% of newly generated players are then real ones matching position line, level and age, the rest stay invented. The game never calls the API at runtime.
 - Fullscreen: `src/ui/Fullscreen.tsx` holds one `FullscreenButton` used by the topbar, the match controls and Settings. On phones the topbar button is replaced by a round floating button above the bottom menu bar, because the narrow topbar pushed it off screen; desktop keeps the topbar pill. A browser without the Fullscreen API (iPhone Safari) shows how to add the game to the home screen instead. `public/manifest.webmanifest` plus `public/icons/*` make an installed copy run `display: standalone`, so there are no browser bars at all; a dismissible tip on iPhone Safari points at Share → Add to Home Screen.

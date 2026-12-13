@@ -64,4 +64,22 @@ export class MatchController {
     this.fast = true;
     this.engine.runToEnd(1 / 15);
   }
+
+  // ---- Be a Legend ----
+  setControlled(id: number | null) {
+    this.fast = false;
+    this.mode = 'watch';
+    this.speed = 1;
+    this.engine.setControlled(id === null ? null : this.engine.agents.find((a) => a.id === id) ?? null);
+  }
+  move(x: number, y: number) {
+    this.engine.input.x = x;
+    this.engine.input.y = y;
+  }
+  press(kind: 'pass' | 'shoot') {
+    this.engine.input[kind] = true;
+  }
+  sprint(on: boolean) {
+    this.engine.input.sprint = on;
+  }
 }

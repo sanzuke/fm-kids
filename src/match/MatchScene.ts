@@ -346,7 +346,12 @@ export class MatchScene extends Phaser.Scene {
     // camera
     const cam = this.cameras.main;
     const wide = ctl.camMode === 'wide';
-    const target = wide ? { x: px(W / 2), y: py(H / 2) } : { x: bx, y: by };
+    const hero = e.controlled;
+    const target = wide
+      ? { x: px(W / 2), y: py(H / 2) }
+      : hero
+        ? { x: px(hero.x), y: py(hero.y) }
+        : { x: bx, y: by };
     const k = 1 - Math.pow(0.001, delta / 1000 * 1.2);
     this.camTarget.x += (target.x - this.camTarget.x) * k;
     this.camTarget.y += (target.y - this.camTarget.y) * k;

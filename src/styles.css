@@ -240,6 +240,22 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-weight: 600; fon
 @media (max-width: 560px) { .sb-team span.n { max-width: 60px; } .sb-team { padding: 4px 6px; font-size: 13px; } .sb-score { font-size: 22px; } .sponsor-strip { top: 56px; font-size: 11px; padding: 1px 10px; } }
 .ticker { position: absolute; left: 8px; bottom: 8px; display: flex; flex-direction: column; gap: 4px; z-index: 5; pointer-events: none; max-width: min(380px, 80vw); }
 .ticker div { background: rgba(255,255,255,.93); border: 3px solid var(--navy); border-radius: 12px; padding: 4px 10px; font-weight: 600; font-size: 14px; animation: fade .3s; }
+.legend-ticker { bottom: 118px; }
+.legend-ui { position: absolute; inset: 0; z-index: 8; pointer-events: none; }
+.legend-chip { position: absolute; top: 72px; left: 50%; transform: translateX(-50%); background: rgba(29,43,83,.9); color: #fff; border: 2px solid #ffd23f; border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.legend-pad { position: absolute; left: 14px; bottom: 14px; display: grid; grid-template-columns: repeat(3, 42px); grid-template-rows: repeat(2, 42px); gap: 5px; pointer-events: auto; touch-action: none; }
+.legend-pad button { border: 3px solid var(--navy); border-radius: 10px; background: rgba(255,255,255,.92); color: var(--navy); font-size: 18px; font-weight: 800; box-shadow: 0 3px 0 var(--navy); }
+.legend-pad button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--navy); background: #ffd23f; }
+.legend-pad button:nth-child(1) { grid-column: 2; grid-row: 1; }
+.legend-pad button:nth-child(2) { grid-column: 1; grid-row: 2; }
+.legend-pad button:nth-child(3) { grid-column: 2; grid-row: 2; }
+.legend-pad button:nth-child(4) { grid-column: 3; grid-row: 2; }
+.legend-actions { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 8px; align-items: flex-end; pointer-events: auto; touch-action: none; }
+.legend-actions button { width: 58px; height: 58px; border-radius: 50%; border: 3px solid var(--navy); background: rgba(255,255,255,.94); color: var(--navy); font-size: 18px; font-weight: 800; line-height: 1.05; box-shadow: 0 3px 0 var(--navy); }
+.legend-actions button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--navy); background: #ffd23f; }
+.legend-actions small { font-size: 9px; }
+.legend-hint { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); background: rgba(29,43,83,.82); color: #fff; border-radius: 999px; padding: 4px 10px; font-size: 11px; white-space: nowrap; }
+@media (max-width: 700px) { .legend-hint { display: none; } .legend-pad { transform: scale(.86); transform-origin: bottom left; } .legend-actions button { width: 52px; height: 52px; } .legend-chip { top: 68px; font-size: 11px; } }
 .controls { background: #fff; border-top: 4px solid var(--navy); padding: 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: center; }
 .overlay { position: absolute; inset: 0; background: rgba(29,43,83,.7); display: grid; place-items: center; z-index: 20; padding: 12px; overflow-y: auto; }
 /* full-time card: header, score and Continue always visible; the stats body scrolls inside.

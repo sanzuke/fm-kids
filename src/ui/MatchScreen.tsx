@@ -18,6 +18,7 @@ interface Snap {
   subs: [number, number];
   feed: { id: number; text: string }[];
   paused: boolean;
+  controlled: number | null;
 }
 
 function isLight(hex: string): boolean {
@@ -31,6 +32,7 @@ function snap(ctl: MatchController): Snap {
   return {
     minute: e.minute, score: [e.score[0], e.score[1]], phase: e.phase, subs: [e.subsLeft[0], e.subsLeft[1]], paused: ctl.paused,
     feed: e.events.filter((ev) => ev.type !== 'kickoff' && ev.t > e.time - 9 && e.time - ev.t < 9).slice(-3).map((ev, i) => ({ id: ev.t * 1000 + i, text: ev.text })),
+    controlled: e.controlled?.id ?? null,
   };
 }
 
@@ -94,6 +96,8 @@ export function MatchScreen() {
   const [outcome, setOutcome] = useState<UserMatchOutcome | null>(null);
   const [bump, setBump] = useState(0);
   const [talked, setTalked] = useState(false);
+  const [legend, setLegend] = useState(false);
+  const [pickOpen, setPickOpen] = useState(false);
   const committed = useRef(false);
   const lastScore = useRef(0);
 
@@ -130,17 +134,50 @@ export function MatchScreen() {
   // HUD polling
   useEffect(() => {
     if (!ctl) return;
-    const t = setInterval(() => {
+    const timer = setInterval(() => {
       const n = snap(ctl);
       setS(n);
+      if (legend && !n.controlled) {
+        setLegend(false);
+        say(t('Player left the pitch — legend control ended.'));
+      }
       const sc = n.score[0] + n.score[1];
       if (sc !== lastScore.current) {
         lastScore.current = sc;
         setBump((b) => b + 1);
       }
     }, 120);
-    return () => clearInterval(t);
-  }, [ctl]);
+    return () => clearInterval(timer);
+  }, [ctl, legend, say]);
+
+  // Keyboard control for Be a Legend
+  useEffect(() => {
+    if (!ctl || !legend || !s || s.phase !== 'play' || s.paused) return;
+    const keys = new Set<string>();
+    const apply = () => {
+      const x = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
+      const y = (keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0);
+      ctl.move(x, y);
+      ctl.sprint(keys.has('shift'));
+    };
+    const down = (ev: KeyboardEvent) => {
+      const k = ev.key.toLowerCase();
+      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) ev.preventDefault();
+      if (k === 'e') ctl.press('pass');
+      else if (k === ' ') ctl.press('shoot');
+      keys.add(k);
+      apply();
+    };
+    const up = (ev: KeyboardEvent) => { keys.delete(ev.key.toLowerCase()); apply(); };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      ctl.move(0, 0);
+      ctl.sprint(false);
+    };
+  }, [ctl, legend, s?.phase, s?.paused]);
 
   // commit result once at full time
   const done = s?.phase === 'ft';
@@ -177,6 +214,24 @@ export function MatchScreen() {
 
   const field = e.agents.filter((a) => a.side === userSide).sort((a, b) => a.slot - b.slot);
   const benchP = e.setups[userSide].bench;
+  const hero = e.agents.find((a) => a.id === s.controlled) ?? null;
+
+  const enableLegend = (a: typeof e.agents[number]) => {
+    ctl.setControlled(a.id);
+    ctl.camMode = 'follow';
+    setCam('follow');
+    setSp(1);
+    setCur('watch');
+    ctl.paused = false;
+    setLegend(true);
+    setPickOpen(false);
+    setS(snap(ctl));
+  };
+  const disableLegend = () => {
+    ctl.setControlled(null);
+    setLegend(false);
+    setS(snap(ctl));
+  };
 
   const doSub = (inId: number) => {
     if (subOut === null) return;
@@ -215,7 +270,24 @@ export function MatchScreen() {
         {g.sponsor && mode !== 'quick' && (
           <div className="sponsor-strip">🤝 {t('Sponsor')}: {g.sponsor.icon} {g.sponsor.name}</div>
         )}
-        <div className="ticker">{s.feed.map((f) => <div key={f.id}>{tx(f.text)}</div>)}</div>
+        <div className={legend ? 'ticker legend-ticker' : 'ticker'}>{s.feed.map((f) => <div key={f.id}>{tx(f.text)}</div>)}</div>
+        {legend && hero && !done && !ht && !s.paused && (
+          <div className="legend-ui">
+            <div className="legend-chip">👟 <b>{hero.player.name}</b> · {Math.round(hero.energy * 100)}%</div>
+            <div className="legend-pad">
+              <button aria-label={t('Up')} onPointerDown={(ev) => { ev.preventDefault(); ctl.move(0, -1); }} onPointerUp={() => ctl.move(0, 0)} onPointerLeave={() => ctl.move(0, 0)} onPointerCancel={() => ctl.move(0, 0)}>▲</button>
+              <button aria-label={t('Left')} onPointerDown={(ev) => { ev.preventDefault(); ctl.move(-1, 0); }} onPointerUp={() => ctl.move(0, 0)} onPointerLeave={() => ctl.move(0, 0)} onPointerCancel={() => ctl.move(0, 0)}>◀</button>
+              <button aria-label={t('Down')} onPointerDown={(ev) => { ev.preventDefault(); ctl.move(0, 1); }} onPointerUp={() => ctl.move(0, 0)} onPointerLeave={() => ctl.move(0, 0)} onPointerCancel={() => ctl.move(0, 0)}>▼</button>
+              <button aria-label={t('Right')} onPointerDown={(ev) => { ev.preventDefault(); ctl.move(1, 0); }} onPointerUp={() => ctl.move(0, 0)} onPointerLeave={() => ctl.move(0, 0)} onPointerCancel={() => ctl.move(0, 0)}>▶</button>
+            </div>
+            <div className="legend-actions">
+              <button onPointerDown={(ev) => { ev.preventDefault(); ctl.press('pass'); }}>E<br /><small>{t('Pass')}</small></button>
+              <button onPointerDown={(ev) => { ev.preventDefault(); ctl.press('shoot'); }}>␣<br /><small>{t('Shoot')}</small></button>
+              <button onPointerDown={(ev) => { ev.preventDefault(); ctl.sprint(true); }} onPointerUp={() => ctl.sprint(false)} onPointerLeave={() => ctl.sprint(false)} onPointerCancel={() => ctl.sprint(false)}>⇧<br /><small>{t('Sprint')}</small></button>
+            </div>
+            <div className="legend-hint">{t('WASD / arrows · E pass · Space shoot · Shift sprint')}</div>
+          </div>
+        )}
         {mode === 'quick' && <div className="overlay" style={{ background: 'linear-gradient(#4cc9f0,#d8f7d0)' }} />}
 
         {ht && !done && (
@@ -265,6 +337,10 @@ export function MatchScreen() {
         <FullscreenButton className="btn ghost small" />
         {mode !== 'quick' && !done && (
           <>
+            <Btn small kind={legend ? 'blue' : 'ghost'} onClick={() => { ctl.paused = true; setS(snap(ctl)); setPickOpen(true); }}>
+              {hero ? t('🕹️ {name}', { name: hero.player.name.split(' ')[0] }) : t('🕹️ Be a Legend')}
+            </Btn>
+            {legend && <Btn small kind="ghost" onClick={disableLegend}>{t('Back to manager')}</Btn>}
             <Btn small kind={s.paused ? 'green' : 'ghost'} onClick={togglePause}>{s.paused ? t('▶ Play') : t('⏸ Pause')}</Btn>
             {[1, 2, 4].map((v) => <Btn key={v} small kind={speed === v && cur === 'watch' ? 'blue' : 'ghost'} onClick={() => { setSp(v); ctl.mode = 'watch'; setCur('watch'); }}>{v}x</Btn>)}
             <Btn small kind={cur === 'highlights' ? 'blue' : 'ghost'} onClick={() => { ctl.mode = cur === 'highlights' ? 'watch' : 'highlights'; setCur(ctl.mode); }}>{t('✨ Highlights')}</Btn>
@@ -279,6 +355,24 @@ export function MatchScreen() {
         )}
         <span className="hint" style={{ marginLeft: 'auto' }}>{Math.round((e.time / MATCH_SECONDS()) * 100)}%</span>
       </div>
+
+      {pickOpen && !done && (
+        <Modal title={t('🕹️ Be a Legend')} onClose={() => { setPickOpen(false); ctl.paused = false; setS(snap(ctl)); }}>
+          <p className="hint">{t('Choose the player you want to control.')} {t('WASD / arrows · E pass · Space shoot · Shift sprint')}</p>
+          {field.filter((a) => a.slotPos !== 'GK').map((a) => (
+            <div key={a.id} className="prow" onClick={() => enableLegend(a)}>
+              <PosBadge pos={a.slotPos} /><ShirtNo p={a.player} />
+              <div className="grow"><div className="nm">{a.player.name}</div><div className="sub">{t('Energy {n}%', { n: Math.round(a.energy * 100) })}</div></div>
+              <OvrBadge v={a.player.ovr} />
+            </div>
+          ))}
+          {legend && (
+            <div className="row" style={{ marginTop: 10, justifyContent: 'center' }}>
+              <Btn small kind="ghost" onClick={() => { disableLegend(); setPickOpen(false); }}>{t('Back to manager')}</Btn>
+            </div>
+          )}
+        </Modal>
+      )}
 
       {subOpen && (
         <Modal title={t('🔄 Substitution')} onClose={() => { setSubOpen(false); setSubOut(null); if (!ht) ctl.paused = false; }}>
