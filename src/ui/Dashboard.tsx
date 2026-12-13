@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useG, useStore } from '../store';
 import { Bar, Btn, Coins, Logo, PageTitle, Stars, LineChart, Modal, StatusTags } from './kit';
-import { clubOf, currentStep, isDerby, last5, skipStep, tablePos, unavailable, userClub, userFixture, userSquad } from '../game/world';
+import { clubOf, currentStep, isDerby, isForeignClub, last5, skipStep, tablePos, unavailable, userClub, userFixture, userSquad } from '../game/world';
 import { divName, STADIUMS } from '../game/data';
 import type { Screen } from '../store';
 import { t, tx } from '../i18n';
@@ -18,6 +18,7 @@ export function Dashboard() {
   const club = userClub(g);
   const fx = userFixture(g);
   const step = currentStep(g);
+  const foreignOffer = g.offers.find((o) => isForeignClub(g, o.from));
   const opp = fx ? clubOf(g, fx.home === g.userClub ? fx.away : fx.home) : undefined;
   const pos = tablePos(g, g.userClub);
   const form = last5(g);
@@ -32,8 +33,8 @@ export function Dashboard() {
       <PageTitle icon="🏠" title={club.name} sub={`${t('Season {n}', { n: g.season })} · ${tx(divName(club.div))} · ${step ? tx(step.label) : t('Season over')}`} right={<Logo icon={club.icon} color={club.color} color2={club.color2} size={56} />} />
       {g.offers.length > 0 && (
         <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14, background: 'linear-gradient(120deg,#fff7d6,#ffffff)', cursor: 'pointer' }} onClick={() => go('transfers')}>
-          <span style={{ fontSize: 28 }}>💱</span>
-          <div className="grow"><b>{t('{n} transfer offer{s} waiting!', { n: g.offers.length, s: g.offers.length === 1 ? '' : 's' })}</b><div className="hint">{t('Other clubs want to buy your players — review them before they expire (3 weeks).')}</div></div>
+          <span style={{ fontSize: 28 }}>{foreignOffer ? '🌍' : '💱'}</span>
+          <div className="grow"><b>{foreignOffer ? t('🌍 Big clubs are interested!') : t('{n} transfer offer{s} waiting!', { n: g.offers.length, s: g.offers.length === 1 ? '' : 's' })}</b><div className="hint">{foreignOffer ? t('{club} wants to sign one of your players — review before it expires.', { club: clubOf(g, foreignOffer.from)?.name ?? '' }) : t('Other clubs want to buy your players — review them before they expire (3 weeks).')}</div></div>
           <span className="tag orange">{t('Review')}</span>
         </div>
       )}

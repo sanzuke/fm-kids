@@ -11,13 +11,20 @@ export class MatchController {
   mode: MatchMode;
   camMode: 'follow' | 'wide' = 'follow';
   private accum = 0;
-  private lastShotSound = 0;
+  /** Fast/quick playback: keep only the final whistle, no roar or event effects. */
+  fast = false;
   eventListeners = new Set<(e: MatchEvent) => void>();
 
   constructor(engine: MatchEngine, mode: MatchMode) {
     this.engine = engine;
     this.mode = mode;
+    this.fast = mode === 'quick';
     engine.onEvent = (e) => {
+      if (this.fast) {
+        if (e.type === 'ft' || e.type === 'ht') sfx.whistle();
+        this.eventListeners.forEach((f) => f(e));
+        return;
+      }
       if (e.type === 'goal') { sfx.goal(); crowdCheer(1); }
       else if (e.type === 'shot') { sfx.shot(); crowdCheer(0.3); }
       else if (e.type === 'save') { sfx.save(); crowdCheer(0.45); }
@@ -51,10 +58,10 @@ export class MatchController {
       if ((e.phase as string) === 'ft' || (e.phase as string) === 'ht') break;
     }
     if (n >= 14) this.accum = 0;
-    void this.lastShotSound;
   }
 
   skipToEnd() {
+    this.fast = true;
     this.engine.runToEnd(1 / 15);
   }
 }

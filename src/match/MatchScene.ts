@@ -13,7 +13,7 @@ const py = (y: number) => (y + M) * S;
 // The sprite sheet is drawn at 96px per frame; 0.52 keeps the same on-pitch size as the old 64px sheet.
 const SPRITE_SCALE = 0.52;
 const TOKEN_SCALE = 0.6;
-const STYLE_SCALE: Record<MatchStyle, number> = { klasik: SPRITE_SCALE, chibi: 0.56, papan: TOKEN_SCALE };
+const STYLE_SCALE: Record<MatchStyle, number> = { klasik: SPRITE_SCALE, realistik: 0.54, chibi: 0.56, papan: TOKEN_SCALE };
 
 interface Actor {
   spr: Phaser.GameObjects.Sprite;

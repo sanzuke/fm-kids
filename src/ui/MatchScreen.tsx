@@ -151,7 +151,7 @@ export function MatchScreen() {
     commit((x) => {
       setOutcome(finishUserMatch(x, fixture, res));
     });
-    if (res.score[0] !== res.score[1] || true) sfx.good();
+    if (!ctl.fast) sfx.good();
   }, [done, ctl, fixture, commit]);
 
   if (!ctl || !fixture || !s) {
@@ -271,7 +271,7 @@ export function MatchScreen() {
             <Btn small kind="ghost" onClick={() => { const n = cam === 'follow' ? 'wide' : 'follow'; ctl.camMode = n; setCam(n); window.dispatchEvent(new Event('resize')); }}>{cam === 'follow' ? t('🔭 Wide view') : t('🔍 Close view')}</Btn>
             <Btn small kind={style !== 'klasik' ? 'blue' : 'ghost'} title={t('Player animation style')}
               onClick={() => { const n = MATCH_STYLES[(MATCH_STYLES.indexOf(style) + 1) % MATCH_STYLES.length]; setMatchStyle(n); setStyle(n); }}>
-              {t('🎨 {style}', { style: t(style === 'klasik' ? 'Classic' : style === 'chibi' ? 'Chibi' : 'Tactics board') })}
+              {t('🎨 {style}', { style: t(style === 'klasik' ? 'Classic' : style === 'realistik' ? 'Realistic' : style === 'chibi' ? 'Chibi' : 'Tactics board') })}
             </Btn>
             <Btn small kind="ghost" disabled={s.subs[userSide] <= 0} onClick={() => { ctl.paused = true; setSubOpen(true); }}>{t('🔄 Sub ({n})', { n: s.subs[userSide] })}</Btn>
             <Btn small kind="red" onClick={() => { ctl.skipToEnd(); setS(snap(ctl)); }}>{t('⏩ Skip to end')}</Btn>

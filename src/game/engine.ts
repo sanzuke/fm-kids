@@ -166,9 +166,6 @@ function gauss() {
   while (v === 0) v = Math.random();
   return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
 }
-const dirOf = (side: number) => (side === 0 ? 1 : -1);
-const goalX = (side: number) => (side === 0 ? W : 0);
-
 export class MatchEngine {
   agents: Agent[] = [];
   leaving: Agent[] = [];
@@ -211,6 +208,20 @@ export class MatchEngine {
     return { shots: 0, sot: 0, passes: 0, passOk: 0, tackles: 0, fouls: 0, corners: 0, offsides: 0, poss: 0, yellows: 0, reds: 0 };
   }
 
+  // Teams keep their logical side (0/1) all match, but swap ends after half time.
+  private dir(side: number): 1 | -1 {
+    return ((side === 0 ? 1 : -1) * (this.half === 2 ? -1 : 1)) as 1 | -1;
+  }
+  private goalX(side: number) {
+    return this.dir(side) === 1 ? W : 0;
+  }
+  private opponent(side: number): 0 | 1 {
+    return side === 0 ? 1 : 0;
+  }
+  private endDefender(end: 0 | 1): 0 | 1 {
+    return (this.half === 1 ? end : 1 - end) as 0 | 1;
+  }
+
   private makeAgent(side: 0 | 1, slot: number, player: Player, slotPos: Pos, hu: number, hv: number): Agent {
     const c = fit(player, slotPos);
     const cap = this.setups[side].captainId === player.id ? 2 : 0;
@@ -220,7 +231,7 @@ export class MatchEngine {
       dribbling: f(player.dribbling), defending: f(player.defending),
     };
     return {
-      id: this.nextId++, side, slot, slotPos, player, hu, hv, x: 0, y: 0, vx: 0, vy: 0, face: side === 0 ? 1 : -1,
+      id: this.nextId++, side, slot, slotPos, player, hu, hv, x: 0, y: 0, vx: 0, vy: 0, face: this.dir(side),
       state: 'idle', stateT: 0, energy: 1, think: 0.3, cd: 0, tackleCd: 0, stun: 0,
       maxSp: 4.6 + (eff.speed / 100) * 3.6, eff,
       stats: { passes: 0, passOk: 0, shots: 0, sot: 0, goals: 0, assists: 0, tackles: 0, inter: 0, saves: 0, fouls: 0, secs: 0 },
@@ -230,16 +241,18 @@ export class MatchEngine {
 
   // ---------- coordinates ----------
   home(a: Agent): [number, number] {
-    return a.side === 0 ? [a.hu * W, a.hv * H] : [(1 - a.hu) * W, (1 - a.hv) * H];
+    return this.dir(a.side) === 1
+      ? [a.hu * W, a.hv * H]
+      : [(1 - a.hu) * W, (1 - a.hv) * H];
   }
   private toWorld(side: number, u: number, v: number): [number, number] {
-    return side === 0 ? [u * W, v * H] : [(1 - u) * W, (1 - v) * H];
+    return this.dir(side) === 1 ? [u * W, v * H] : [(1 - u) * W, (1 - v) * H];
   }
   private uOf(side: number, x: number) {
-    return side === 0 ? x / W : 1 - x / W;
+    return this.dir(side) === 1 ? x / W : 1 - x / W;
   }
   private vOf(side: number, y: number) {
-    return side === 0 ? y / H : 1 - y / H;
+    return this.dir(side) === 1 ? y / H : 1 - y / H;
   }
   get minute() {
     return Math.min(90, Math.floor((this.time / MATCH_SECONDS()) * 90));
@@ -274,11 +287,11 @@ export class MatchEngine {
       const u = Math.min(a.hu, a.slotPos === 'GK' ? 0.05 : 0.47);
       const [x, y] = this.toWorld(a.side, u, a.hv);
       a.x = x; a.y = y; a.vx = 0; a.vy = 0; a.state = 'idle'; a.stateT = 0; a.stun = 0; a.forced = null; a.cd = 0;
-      a.face = dirOf(a.side) as 1 | -1;
+      a.face = this.dir(a.side) as 1 | -1;
     }
     const cands = this.agents.filter((a) => a.side === side && a.slotPos !== 'GK').sort((p, q) => q.hu - p.hu);
     const kicker = cands[0];
-    kicker.x = W / 2 - dirOf(side) * 0.8;
+    kicker.x = W / 2 - this.dir(side) * 0.8;
     kicker.y = H / 2;
     const b = this.ball;
     b.x = W / 2; b.y = H / 2; b.z = 0; b.vx = b.vy = b.vz = 0; b.shot = null; b.passTarget = null; b.passDest = null;
@@ -340,7 +353,7 @@ export class MatchEngine {
     this.retired.push(out);
     const slots = slotsOf(setup);
     const na = this.makeAgent(side, slot, inP, slots[slot].pos, out.hu, out.hv);
-    na.x = W / 2 + (side === 0 ? -6 : 6);
+    na.x = W / 2 - this.dir(side) * 6;
     na.y = -1.5;
     na.state = 'run';
     this.agents.push(na);
@@ -482,7 +495,7 @@ export class MatchEngine {
           .map((a) => ({ a, d: dist(a.x, a.y, tx, ty) }))
           .filter((o) => o.a.slotPos !== 'GK' || this.inOwnBox(o.a.side, tx, ty))
           .sort((p, q) => p.d - q.d);
-        const own = side === 0 ? b.x : W - b.x;
+        const own = this.uOf(side, b.x) * W;
         const k = ps === -1 ? 1 : own < 38 ? 2 : 1;
         for (let i = 0; i < Math.min(k, mates.length); i++) chasers.add(mates[i].a);
       }
@@ -492,7 +505,7 @@ export class MatchEngine {
     for (let i = this.leaving.length - 1; i >= 0; i--) {
       const a = this.leaving[i];
       const ty = a.y > H / 2 ? H + 1.5 : -1.5;
-      this.steer(a, W / 2 + (a.side === 0 ? -6 : 6), ty, 4.5, dt);
+      this.steer(a, W / 2 - this.dir(a.side) * 6, ty, 4.5, dt);
       a.state = 'walk';
       if (Math.abs(a.y - ty) < 0.6 || this.phase === 'ft') {
         this.leaving.splice(i, 1);
@@ -501,7 +514,7 @@ export class MatchEngine {
   }
 
   private inOwnBox(side: number, x: number, y: number) {
-    const dx = side === 0 ? x : W - x;
+    const dx = this.uOf(side, x) * W;
     return dx < 17 && Math.abs(y - H / 2) < 21;
   }
 
@@ -577,7 +590,7 @@ export class MatchEngine {
       factor = isGK ? 0.5 : 0.9;
     } else if (a === b.shot?.gk) {
       const sh = b.shot!;
-      tx = a.side === 0 ? 1.2 : W - 1.2;
+      tx = this.dir(a.side) === 1 ? 1.2 : W - 1.2;
       ty = sh.diveY;
       factor = 1.3;
       const left = sh.T - sh.t;
@@ -625,7 +638,7 @@ export class MatchEngine {
     }
     if (a === sc) {
       if (a.celebT < 1.3) {
-        const tx = clamp(a.x + dirOf(a.side) * 6, 6, W - 6);
+        const tx = clamp(a.x + this.dir(a.side) * 6, 6, W - 6);
         const ty = a.y < H / 2 ? 3 : H - 3;
         this.steer(a, tx, ty, maxSp * 0.9, dt);
         a.state = 'run';
@@ -657,9 +670,9 @@ export class MatchEngine {
   }
 
   private dribbleTarget(a: Agent): [number, number] {
-    const gx = goalX(a.side);
+    const gx = this.goalX(a.side);
     let ty = H / 2 + (a.y - H / 2) * 0.55;
-    const dir = dirOf(a.side);
+    const dir = this.dir(a.side);
     for (const o of this.agents) {
       if (o.side === a.side) continue;
       const ahead = (o.x - a.x) * dir;
@@ -725,7 +738,7 @@ export class MatchEngine {
     a.think = 0.28 + Math.random() * 0.45;
 
     const setup = this.setups[a.side];
-    const gx = goalX(a.side);
+    const gx = this.goalX(a.side);
     const d = dist(a.x, a.y, gx, H / 2);
     let pressure = 99;
     for (const o of this.agents) if (o.side !== a.side) pressure = Math.min(pressure, dist(a.x, a.y, o.x, o.y));
@@ -756,7 +769,7 @@ export class MatchEngine {
 
   private isOffside(t: Agent, passer: Agent): boolean {
     const s = t.side;
-    const p = (x: number) => (s === 0 ? x : W - x);
+    const p = (x: number) => this.uOf(s, x) * W;
     if (p(t.x) <= W / 2) return false;
     if (p(t.x) <= p(this.ball.x) + 0.3) return false;
     const opp = this.agents.filter((o) => o.side !== s).map((o) => p(o.x)).sort((x, y) => y - x);
@@ -765,7 +778,7 @@ export class MatchEngine {
   }
 
   private bestPass(a: Agent, setup: Setup, fromGK: boolean): Agent | null {
-    const dir = dirOf(a.side);
+    const dir = this.dir(a.side);
     let best: Agent | null = null;
     let bestScore = -999;
     const opps = this.agents.filter((o) => o.side !== a.side);
@@ -851,7 +864,7 @@ export class MatchEngine {
 
   private shoot(a: Agent, pressure: number) {
     const b = this.ball;
-    const gx = goalX(a.side);
+    const gx = this.goalX(a.side);
     const d = dist(a.x, a.y, gx, H / 2);
     const gk = this.gk(a.side === 0 ? 1 : 0);
     const aimY = H / 2 + (Math.random() * 2 - 1) * 3.0;
@@ -871,7 +884,7 @@ export class MatchEngine {
     const d2 = dist(a.x, a.y, gx, ty);
     const T = d2 / speed;
     const z0 = 0.3;
-    b.x = a.x + dirOf(a.side) * 0.6;
+    b.x = a.x + this.dir(a.side) * 0.6;
     b.y = a.y;
     b.vx = ((gx - b.x) / T);
     b.vy = (ty - b.y) / T;
@@ -886,7 +899,7 @@ export class MatchEngine {
     b.shot = { side: a.side, outcome, ty, tz, T, t: 0, shooter: a, gk, diveY: clamp(diveY, H / 2 - 4.5, H / 2 + 4.5) };
     a.state = 'shoot';
     a.stateT = 0.4;
-    a.face = dirOf(a.side) as 1 | -1;
+    a.face = this.dir(a.side) as 1 | -1;
     a.vx *= 0.4; a.vy *= 0.4;
     a.stats.shots++;
     this.teamStats[a.side].shots++;
@@ -964,8 +977,8 @@ export class MatchEngine {
     if (b.shot) {
       b.shot.t += dt;
       const sh = b.shot;
-      const gx = goalX(sh.side);
-      const crossed = sh.side === 0 ? b.x >= gx - 0.4 : b.x <= gx + 0.4;
+      const gx = this.goalX(sh.side);
+      const crossed = this.dir(sh.side) === 1 ? b.x >= gx - 0.4 : b.x <= gx + 0.4;
       if (crossed) {
         this.resolveShot(sh);
         return;
@@ -979,17 +992,17 @@ export class MatchEngine {
       return;
     }
     if (b.x < 0 || b.x > W) {
-      const endSide = (b.x < 0 ? 0 : 1) as 0 | 1; // defender side of that end
+      const end = (b.x < 0 ? 0 : 1) as 0 | 1;
+      const defender = this.endDefender(end);
       if (Math.abs(b.y - H / 2) < GOAL_HALF && b.z < GOAL_H && !b.shot) {
-        this.goal((endSide === 0 ? 1 : 0) as 0 | 1);
+        this.goal(this.opponent(defender));
         return;
       }
-      const last = b.lastTouch?.side ?? endSide;
-      if (last === endSide) {
-        const att = (endSide === 0 ? 1 : 0) as 0 | 1;
-        this.restart('corner', att, b.x < 0 ? 0.3 : W - 0.3, b.y < H / 2 ? 0.5 : H - 0.5);
+      const last = b.lastTouch?.side ?? defender;
+      if (last === defender) {
+        this.restart('corner', this.opponent(defender), b.x < 0 ? 0.3 : W - 0.3, b.y < H / 2 ? 0.5 : H - 0.5);
       } else {
-        this.restart('goalkick', endSide, b.x < 0 ? 5.5 : W - 5.5, H / 2);
+        this.restart('goalkick', defender, b.x < 0 ? 5.5 : W - 5.5, H / 2);
       }
     }
     void prevX;
@@ -997,7 +1010,7 @@ export class MatchEngine {
 
   private resolveShot(sh: ShotInfo) {
     const b = this.ball;
-    const gx = goalX(sh.side);
+    const gx = this.goalX(sh.side);
     if (sh.outcome === 'goal') {
       b.shot = null;
       this.goal(sh.side);
@@ -1060,8 +1073,9 @@ export class MatchEngine {
     b.passTarget = null;
     b.passDest = null;
     // ball settles in the net
-    b.x = side === 0 ? W + 0.8 : -0.8;
-    b.vx = (side === 0 ? 1 : -1) * 1.2;
+    const dir = this.dir(side);
+    b.x = dir === 1 ? W + 0.8 : -0.8;
+    b.vx = dir * 1.2;
     b.vy = 0;
     b.vz = 0;
     b.z = 0.4;

@@ -1081,7 +1081,7 @@ export function rejectOffer(g: GameState, offerId: number) {
 }
 
 /** Minimum rating before big real-world clubs start sniffing around a player. */
-const FOREIGN_BID_OVR = 75;
+export const FOREIGN_BID_OVR = 75;
 
 function genOffers(g: GameState) {
   const sq = userSquad(g).filter((p) => !p.loan);
@@ -1116,10 +1116,20 @@ function aiTransfers(g: GameState) {
   for (let k = 0; k < 6; k++) {
     const p = g.players[rnd(0, g.players.length - 1)];
     if (p.clubId === g.userClub || p.clubId === ACADEMY || p.clubId >= FOREIGN_BASE_ID || isForeignClub(g, p.clubId) || p.loan) continue;
+    const fromClub = p.clubId >= 0 ? g.clubs[p.clubId] : null;
+    // AI clubs may sign across divisions: positional need, reputation and
+    // a little luck decide which club gets the player.
     const dest = g.clubs
       .filter((c) => !c.isUser && !c.foreign && c.id !== p.clubId)
-      .sort((a, b) => squadOf(g, a.id).filter((x) => x.pos === p.pos).length - squadOf(g, b.id).filter((x) => x.pos === p.pos).length);
-    const to = dest[0];
+      .map((c) => {
+        const sq = squadOf(g, c.id);
+        const need = 12 - sq.filter((x) => x.pos === p.pos).length;
+        const climb = fromClub ? c.rep - fromClub.rep : c.rep - 55;
+        const across = fromClub && c.div !== fromClub.div ? 2 : 0;
+        return { c, score: need * 2 + climb * 0.35 + across + R() * 4 };
+      })
+      .sort((a, b) => b.score - a.score);
+    const to = dest[0]?.c;
     if (!to) continue;
     const destAvg = squadOf(g, to.id).reduce((s, q) => s + q.ovr, 0) / (squadOf(g, to.id).length || 1);
     if (p.ovr < destAvg - 8) continue; // only sign someone who actually improves them
@@ -1129,10 +1139,10 @@ function aiTransfers(g: GameState) {
       if (p.pos === 'GK' && sq.filter((x) => x.pos === 'GK').length <= 1) continue;
     }
     if (squadOf(g, to.id).length >= 20) continue;
-    const from = p.clubId;
     p.clubId = to.id;
     delete p.askPrice;
-    pushNews(g, 'info', `${p.name} (${p.pos}, ${p.ovr}) signs for ${to.name}${from >= 0 ? ` from ${g.clubs[from].name}` : ' as a free agent'}.`);
+    const move = fromClub && fromClub.div !== to.div ? ` (${divName(fromClub.div)} → ${divName(to.div)})` : '';
+    pushNews(g, 'info', `${p.name} (${p.pos}, ${p.ovr}) signs for ${to.name}${fromClub ? ` from ${fromClub.name}` : ' as a free agent'}${move}.`);
     break;
   }
 }

@@ -5,7 +5,7 @@ import { NATIONS, nationOf } from '../game/nations';
 import { POSITIONS, type Player, type Pos } from '../game/types';
 import {
   P, acceptOffer, askPrice, buyPlayer, canBuy, clubOf, contractDemand, listForSale, loanAccepts, loanFee, loanPlayer, marketList,
-  negotiateFee, negotiateWage, rejectOffer, sellNow, userClub, userSquad, MAX_SQUAD, type Neg,
+  negotiateFee, negotiateWage, rejectOffer, sellNow, userClub, userSquad, FOREIGN_BID_OVR, isForeignClub, MAX_SQUAD, type Neg,
 } from '../game/world';
 import { sfx } from '../audio';
 import { t, tx } from '../i18n';
@@ -241,6 +241,12 @@ function Sell() {
   const g = useG();
   const { commit, say, go } = useStore();
   const sq = userSquad(g).filter((p) => !p.loan).sort((a, b) => b.value - a.value);
+  const [confirm, setConfirm] = useState<{ id: number; name: string; club: string; amount: number; ovr: number } | null>(null);
+  const doAccept = (id: number, name: string) => {
+    let e: string | null = null;
+    commit((x) => { e = acceptOffer(x, id); });
+    if (e) say(e); else { sfx.coin(); say(`Sold ${name}!`); }
+  };
   return (
     <div className="grid g2" style={{ alignItems: 'start' }}>
       <div className="card">
@@ -248,11 +254,16 @@ function Sell() {
         {g.offers.length === 0 && <p className="muted">{t('No offers right now. List a player for sale and check again next week!')}</p>}
         {g.offers.map((o) => {
           const p = P(g, o.playerId);
+          const foreign = isForeignClub(g, o.from);
+          const star = p.ovr >= FOREIGN_BID_OVR;
           return (
             <div key={o.id} className="prow" style={{ cursor: 'default' }}>
               <Avatar p={p} color={userClub(g).color} size={40} />
-              <div className="grow"><div className="nm">{p.name} <PosBadge pos={p.pos} /></div><ValueFacts p={p} /><div className="sub">{t('{club} offers', { club: clubOf(g, o.from)?.name ?? '' })} {clubOf(g, o.from)?.foreign && <span className="tag blue">🌍</span>} <Coins n={o.amount} /> {t('(value {n})', { n: p.value })}</div></div>
-              <Btn small kind="green" onClick={() => { let e: string | null = null; commit((x) => { e = acceptOffer(x, o.id); }); if (e) say(e); else { sfx.coin(); say(`Sold ${p.name}!`); } }}>{t('Accept')}</Btn>
+              <div className="grow"><div className="nm">{p.name} <PosBadge pos={p.pos} /></div><ValueFacts p={p} /><div className="sub">{t('{club} offers', { club: clubOf(g, o.from)?.name ?? '' })} {foreign && <span className="tag blue">🌍 {t('Big club')}</span>} <Coins n={o.amount} /> {t('(value {n})', { n: p.value })}</div></div>
+              <Btn small kind="green" onClick={() => {
+                if (foreign && star) setConfirm({ id: o.id, name: p.name, club: clubOf(g, o.from)?.name ?? '', amount: o.amount, ovr: p.ovr });
+                else doAccept(o.id, p.name);
+              }}>{t('Accept')}</Btn>
               <Btn small kind="red" onClick={() => commit((x) => rejectOffer(x, o.id))}>{t('No')}</Btn>
             </div>
           );
@@ -271,6 +282,17 @@ function Sell() {
           </div>
         ))}
       </div>
+      {confirm && (
+        <Modal title={t('🌍 Sell to a big club?')} onClose={() => setConfirm(null)}>
+          <p>{t('{club} offers {amount} coins for {name} (OVR {ovr}). This is a star player — let them go?', {
+            club: confirm.club, amount: confirm.amount, name: confirm.name, ovr: confirm.ovr,
+          })}</p>
+          <div className="row" style={{ justifyContent: 'center', gap: 8 }}>
+            <Btn kind="green" onClick={() => { doAccept(confirm.id, confirm.name); setConfirm(null); }}>{t('Yes, sell')}</Btn>
+            <Btn kind="ghost" onClick={() => setConfirm(null)}>{t('Keep player')}</Btn>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

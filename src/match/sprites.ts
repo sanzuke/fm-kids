@@ -1,10 +1,11 @@
 // Frame-based cartoon player sprite sheets, generated per kit/look at runtime.
 // The figure is drawn in a 64-unit design space, then scaled into a larger frame so the
 // extra facial, kit and boot details stay crisp when the match camera zooms in.
-// Three visual styles share the same frame layout and pose data:
-//  - klasik: the detailed cartoon figure
-//  - chibi : big-headed cute mini players
-//  - papan : coach's tactics-board tokens
+// Four visual styles share the same frame layout and pose data:
+//  - klasik   : the detailed cartoon figure
+//  - realistik: a more proportioned 3/4-view player with depth shading
+//  - chibi    : big-headed cute mini players
+//  - papan    : coach's tactics-board tokens
 import type { MatchStyle } from './styles';
 export const FRAME = 96;
 const DESIGN = 64;
@@ -902,6 +903,253 @@ function drawToken(c: CanvasRenderingContext2D, p: Pose, look: Look, anim: AnimN
   c.restore();
 }
 
+/** A more proportioned 3/4-view player with depth shading and natural anatomy. */
+function drawFigureReal(c: CanvasRenderingContext2D, p: Pose, look: Look, anim: AnimName, _i: number) {
+  const skin = SKINS[look.skin];
+  const skinDark = shade(skin, -30);
+  const skinLight = shade(skin, 16);
+  const hair = HAIRS[look.hair];
+  const hairDark = shade(hair, -26);
+  const hairLight = shade(hair, 22);
+  const kit = look.color;
+  const kit2 = look.gk ? '#ffd23f' : look.color2;
+  const shorts = look.gk ? '#222b45' : look.color2;
+  const sock = look.gk ? '#222b45' : look.color;
+  const o = rgba(OUTLINE, 0.6);
+  const dx = anim === 'dive' ? (p.dx ?? 0) * 0.6 : (p.dx ?? 0);
+  const lean = anim === 'dive' ? p.lean * 0.8 : p.lean;
+  const dy = (p.dy ?? 0) * (anim === 'dive' ? 0.5 : 1);
+
+  c.save();
+  c.translate(DESIGN / 2 - 1 + dx, 43 + p.bob * 0.85 + dy);
+  c.rotate(lean);
+
+  const leg = (back: boolean, ang: number, bend: number) => {
+    const hipX = back ? -2.4 : 2.4;
+    const [kx, ky] = limb(c, hipX, 5, ang, 6.4, 8.2, back ? shade(shorts, -30) : shorts);
+    limb(c, hipX, 5, ang, 1.0, 8.4, back ? shade(shorts, -45) : shade(shorts, -18), false);
+    const [tx, ty] = limb(c, kx, ky, ang, 3.0, 6.5, back ? skinDark : skin);
+    dot(c, tx, ty, 3.0, back ? skinDark : skin, false);
+    const a2 = ang - bend;
+    const [ax, ay] = limb(c, tx, ty, a2, 6.8, 5.7, back ? shade(sock, -30) : sock);
+    limb(c, tx, ty, a2, 1.4, 6.0, back ? shade(kit2, -30) : kit2, false);
+    c.strokeStyle = back ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.38)';
+    c.lineWidth = 0.8;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(tx + Math.cos(a2) * 1.4, ty - Math.sin(a2) * 1.4 + 1.5);
+    c.lineTo(ax + Math.cos(a2) * 1.4, ay - Math.sin(a2) * 1.4 - 1.2);
+    c.stroke();
+    drawBoot(c, ax, ay, a2, look, back);
+  };
+
+  const arm = (back: boolean, ang: number) => {
+    const sx = back ? -5.6 : 5.6;
+    const alen = 7.2 * (p.armLen ?? 1);
+    const [ex, ey] = limb(c, sx, -14, ang, alen, 6.1, back ? shade(kit, -32) : kit);
+    limb(c, ex, ey, ang, 1.0, 6.3, back ? shade(kit2, -30) : kit2, false);
+    if (!back && look.captain) {
+      const ax = sx + Math.sin(ang) * 2.0;
+      const ay = -14 + Math.cos(ang) * 2.0;
+      const bx = sx + Math.sin(ang) * 3.8;
+      const by = -14 + Math.cos(ang) * 3.8;
+      c.lineCap = 'round';
+      c.strokeStyle = o;
+      c.lineWidth = 6.7;
+      c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
+      c.strokeStyle = '#ffd23f';
+      c.lineWidth = 5.6;
+      c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
+    }
+    const a2 = ang + 0.25;
+    const [hx, hy] = limb(c, ex, ey, a2, 5.6 * (p.armLen ?? 1), back ? 4.4 : 4.8, back ? skinDark : skin);
+    if (look.gk) drawGlove(c, hx, hy, a2, look, back);
+    else dot(c, hx, hy, back ? 2.2 : 2.5, back ? skinDark : skin);
+  };
+
+  leg(true, p.lLeg, p.lBend);
+  leg(false, p.rLeg, p.rBend);
+  arm(true, p.lArm);
+
+  // shorts with two leg openings
+  const sh = new Path2D();
+  sh.moveTo(-7, 0);
+  sh.lineTo(7, 0);
+  sh.lineTo(6.4, 7.4);
+  sh.quadraticCurveTo(4.2, 8.8, 2.2, 7.6);
+  sh.lineTo(0.8, 4.6);
+  sh.lineTo(-0.8, 4.6);
+  sh.lineTo(-2.2, 7.6);
+  sh.quadraticCurveTo(-4.2, 8.8, -6.4, 7.4);
+  sh.closePath();
+  c.fillStyle = shorts;
+  c.fill(sh);
+  c.strokeStyle = o;
+  c.lineWidth = 1;
+  c.stroke(sh);
+  c.fillStyle = shade(shorts, -18);
+  c.fillRect(-7, 0, 14, 1.8);
+  c.strokeStyle = kit2;
+  c.lineWidth = 1.2;
+  c.beginPath(); c.moveTo(-6.2, 0.6); c.lineTo(-5.8, 6.8); c.stroke();
+  c.beginPath(); c.moveTo(6.2, 0.6); c.lineTo(5.8, 6.8); c.stroke();
+
+  // torso: tapered jersey with fabric shading and kit pattern
+  const t = new Path2D();
+  t.moveTo(-7.2, -16.5);
+  t.quadraticCurveTo(-8.6, -14, -7.6, -10);
+  t.lineTo(-5.2, 1.5);
+  t.quadraticCurveTo(0, 3, 5.2, 1.5);
+  t.lineTo(7.6, -10);
+  t.quadraticCurveTo(8.6, -14, 7.2, -16.5);
+  t.quadraticCurveTo(0, -18.2, -7.2, -16.5);
+  t.closePath();
+  const grad = c.createLinearGradient(-8, 0, 8, 0);
+  grad.addColorStop(0, shade(kit, -32));
+  grad.addColorStop(0.5, kit);
+  grad.addColorStop(1, shade(kit, 12));
+  c.fillStyle = grad;
+  c.fill(t);
+  c.save();
+  c.clip(t);
+  const pat = look.pattern ?? 0;
+  if (pat === 1 || pat === 3) {
+    c.fillStyle = kit2;
+    for (let x = -8; x < 9; x += 5.2) c.fillRect(x, -18, 2.5, 21);
+  } else if (pat === 2) {
+    c.fillStyle = kit2;
+    c.fillRect(-9, -12, 18, 3.4);
+    c.fillRect(-9, -4, 18, 3.4);
+  }
+  c.fillStyle = 'rgba(29,43,83,0.12)';
+  c.fillRect(-8, -18, 3.4, 21);
+  c.fillStyle = 'rgba(255,255,255,0.16)';
+  c.beginPath(); c.ellipse(4.4, -12.5, 2.6, 4.2, -0.2, 0, Math.PI * 2); c.fill();
+  c.restore();
+  c.strokeStyle = o;
+  c.lineWidth = 1.1;
+  c.stroke(t);
+  // collar and a thin chest band
+  c.fillStyle = kit2;
+  c.beginPath();
+  c.moveTo(-4.8, -16.2);
+  c.quadraticCurveTo(0, -12.6, 4.8, -16.2);
+  c.quadraticCurveTo(0, -13.8, -4.8, -16.2);
+  c.closePath();
+  c.fill();
+  c.strokeStyle = 'rgba(255,255,255,0.45)';
+  c.lineWidth = 0.7;
+  c.beginPath(); c.moveTo(-4.4, -15.8); c.quadraticCurveTo(0, -12.7, 4.4, -15.8); c.stroke();
+  drawCrest(c, -1.2, -9.5, look);
+
+  // neck behind the head
+  c.fillStyle = skinDark;
+  c.beginPath(); c.roundRect(-2.4, -23.5, 5.0, 7.5, 2.2); c.fill();
+  c.fillStyle = skin;
+  c.beginPath(); c.roundRect(-1.5, -23.2, 4.2, 6.4, 2); c.fill();
+
+  // head: slightly turned toward the viewer, with two eyes and a small nose
+  const hx = 1.4, hy = -30, rx = 8.1, ry = 9.1;
+  c.fillStyle = hairDark;
+  if (look.hairStyle === 2) {
+    for (const [ax, ay, ar] of [[-5, -6, 5], [0, -10, 5.5], [6, -7, 4.6], [-8, 1, 3.8]] as const) {
+      c.beginPath(); c.arc(hx + ax, hy + ay, ar, 0, Math.PI * 2); c.fill();
+    }
+  } else {
+    c.beginPath(); c.ellipse(hx - 0.8, hy - 1, rx + 1.1, ry + 0.8, 0, Math.PI * 0.9, Math.PI * 2.1); c.fill();
+  }
+  // ear
+  c.fillStyle = skinDark;
+  c.beginPath(); c.ellipse(hx - 6.6, hy + 1.2, 2.3, 3.1, -0.1, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = rgba(OUTLINE, 0.4); c.lineWidth = 0.8; c.stroke();
+  c.strokeStyle = shade(skin, -38); c.lineWidth = 0.7;
+  c.beginPath(); c.arc(hx - 6.4, hy + 1.4, 1.2, -0.7, 0.9); c.stroke();
+  // face
+  const fg = c.createLinearGradient(hx - 7, 0, hx + 8, 0);
+  fg.addColorStop(0, skinDark);
+  fg.addColorStop(0.55, skin);
+  fg.addColorStop(1, skinLight);
+  c.fillStyle = fg;
+  c.beginPath(); c.ellipse(hx, hy, rx, ry, 0.02, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = rgba(OUTLINE, 0.45); c.lineWidth = 1; c.stroke();
+  c.fillStyle = 'rgba(255,255,255,0.18)';
+  c.beginPath(); c.ellipse(hx + 2.5, hy - 4.5, 4.4, 2.6, -0.35, 0, Math.PI * 2); c.fill();
+  // hair on top
+  c.fillStyle = hair;
+  c.beginPath();
+  if (look.hairStyle === 1) {
+    c.moveTo(hx - rx, hy - 2);
+    c.lineTo(hx - 6, hy - 10); c.lineTo(hx - 3, hy - 6);
+    c.lineTo(hx + 1, hy - 12); c.lineTo(hx + 4, hy - 7);
+    c.lineTo(hx + 8, hy - 9); c.lineTo(hx + rx, hy - 3);
+  } else if (look.hairStyle === 2) {
+    c.arc(hx, hy - 1, rx + 2.2, Math.PI * 1.02, Math.PI * 1.98);
+    c.lineTo(hx + 7, hy - 5);
+    c.quadraticCurveTo(hx, hy - 9, hx - 7, hy - 4);
+  } else if (look.hairStyle === 3) {
+    c.arc(hx - 0.5, hy - 1, rx + 0.8, Math.PI * 1.04, Math.PI * 1.98);
+    c.lineTo(hx + 7, hy - 4);
+    c.quadraticCurveTo(hx + 1, hy - 9, hx - 7, hy - 3);
+  } else {
+    c.arc(hx - 0.4, hy - 1.2, rx + 0.8, Math.PI * 1.03, Math.PI * 1.97);
+    c.lineTo(hx + 6.5, hy - 4.5);
+    c.quadraticCurveTo(hx, hy - 8, hx - 7, hy - 3.5);
+  }
+  c.closePath(); c.fill();
+  c.strokeStyle = rgba(hairLight, 0.7); c.lineWidth = 1;
+  c.beginPath(); c.arc(hx - 0.5, hy - 3, rx - 1.6, Math.PI * 1.15, Math.PI * 1.55); c.stroke();
+  if (look.hairStyle === 3) {
+    c.fillStyle = hairDark;
+    c.beginPath(); c.arc(hx - 6.6, hy - 3, 3.1, 0, Math.PI * 2); c.fill();
+  }
+  // brows and eyes
+  const eyes = p.eyes ?? 'open';
+  c.strokeStyle = hairDark; c.lineWidth = 1.05; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(hx + 0.6, hy - 2.6); c.lineTo(hx + 3.2, hy - 3.1); c.stroke();
+  c.beginPath(); c.moveTo(hx + 4.6, hy - 2.7); c.lineTo(hx + 7.2, hy - 3.0); c.stroke();
+  if (eyes === 'happy') {
+    c.strokeStyle = OUTLINE; c.lineWidth = 1.2;
+    c.beginPath(); c.arc(hx + 2.0, hy + 0.1, 1.8, Math.PI * 1.12, Math.PI * 1.88); c.stroke();
+    c.beginPath(); c.arc(hx + 5.9, hy, 2.1, Math.PI * 1.12, Math.PI * 1.88); c.stroke();
+  } else if (eyes === 'closed') {
+    c.strokeStyle = OUTLINE; c.lineWidth = 1.2;
+    c.beginPath(); c.arc(hx + 2.0, hy + 0.3, 1.8, Math.PI * 0.12, Math.PI * 0.88); c.stroke();
+    c.beginPath(); c.arc(hx + 5.9, hy + 0.2, 2.1, Math.PI * 0.12, Math.PI * 0.88); c.stroke();
+  } else {
+    for (const [ex, er] of [[hx + 2.0, 1.35], [hx + 5.9, 1.7]] as const) {
+      c.fillStyle = '#fff';
+      c.beginPath(); c.ellipse(ex, hy + 0.2, er, er * 1.15, 0, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = rgba(OUTLINE, 0.35); c.lineWidth = 0.6; c.stroke();
+      c.fillStyle = '#4a2c17';
+      c.beginPath(); c.arc(ex + 0.5, hy + 0.3, er * 0.62, 0, Math.PI * 2); c.fill();
+      c.fillStyle = OUTLINE;
+      c.beginPath(); c.arc(ex + 0.6, hy + 0.3, er * 0.34, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#fff';
+      c.beginPath(); c.arc(ex + 0.9, hy - 0.2, 0.35, 0, Math.PI * 2); c.fill();
+    }
+  }
+  // nose, cheek and mouth
+  c.fillStyle = shade(skin, -10);
+  c.beginPath(); c.ellipse(hx + 8.0, hy + 1.8, 1.5, 1.1, 0.25, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = rgba(OUTLINE, 0.25); c.lineWidth = 0.6;
+  c.beginPath(); c.arc(hx + 8.3, hy + 2.1, 0.9, 0.1, Math.PI * 0.9); c.stroke();
+  c.fillStyle = 'rgba(255,107,107,0.26)';
+  c.beginPath(); c.ellipse(hx + 4.4, hy + 4.8, 2.6, 1.6, 0.15, 0, Math.PI * 2); c.fill();
+  c.lineCap = 'round';
+  if (p.open) {
+    c.fillStyle = '#7a2e2e';
+    c.beginPath(); c.ellipse(hx + 5.0, hy + 6.0, 2.2, 1.9, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#e06b6b';
+    c.beginPath(); c.ellipse(hx + 5.0, hy + 6.6, 1.3, 0.8, 0, 0, Math.PI * 2); c.fill();
+  } else {
+    c.strokeStyle = '#7a2e2e'; c.lineWidth = 1.1;
+    c.beginPath(); c.arc(hx + 4.8, hy + 4.8, 2.4, Math.PI * 0.15, Math.PI * 0.85); c.stroke();
+  }
+
+  arm(false, p.rArm);
+  c.restore();
+}
+
 /** Build a sprite-sheet canvas holding every animation frame in one row. */
 export function buildSheet(look: Look, style: MatchStyle = 'klasik'): HTMLCanvasElement {
   const cv = document.createElement('canvas');
@@ -915,7 +1163,8 @@ export function buildSheet(look: Look, style: MatchStyle = 'klasik'): HTMLCanvas
       c.save();
       c.translate(col * FRAME, 0);
       c.scale(D, D);
-      if (style === 'chibi') drawFigureChibi(c, p, look);
+      if (style === 'realistik') drawFigureReal(c, p, look, a.name, i);
+      else if (style === 'chibi') drawFigureChibi(c, p, look);
       else if (style === 'papan') drawToken(c, p, look, a.name, i);
       else drawFigure(c, p, look);
       c.restore();

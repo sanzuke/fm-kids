@@ -9,6 +9,7 @@ import whistleUrl from './assets/sfx-whistle.mp3';
 import kickUrl from './assets/sfx-kick.mp3';
 import shotUrl from './assets/sfx-shot.mp3';
 import saveUrl from './assets/sfx-save.mp3';
+import goalUrl from './assets/sfx-goal-party.mp3';
 import rumbleUrl from './assets/stadium-rumble.mp3';
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -80,14 +81,15 @@ function noise(dur: number, gain = 0.15, delay = 0, freq = 1200) {
 
 // Match effects generated with ElevenLabs. They are decoded once and played through the
 // same master volume as everything else; the old synth tones remain as an offline fallback.
-type MatchSfx = 'whistle' | 'kick' | 'shot' | 'save';
+type MatchSfx = 'whistle' | 'kick' | 'shot' | 'save' | 'goal';
 const MATCH_SFX_URLS: Record<MatchSfx, string> = {
-  whistle: whistleUrl, kick: kickUrl, shot: shotUrl, save: saveUrl,
+  whistle: whistleUrl, kick: kickUrl, shot: shotUrl, save: saveUrl, goal: goalUrl,
 };
 let matchSfx: Partial<Record<MatchSfx, AudioBuffer>> = {};
 let matchSfxLoading: Promise<void> | null = null;
 let matchSfxFailed = false;
 let lastWhistle = 0;
+let lastShot = 0;
 
 function loadMatchSfx(c: AudioContext): Promise<void> {
   matchSfxLoading ??= (async () => {
@@ -126,9 +128,16 @@ function playMatchSfx(name: MatchSfx, gain: number, fallback: () => void) {
 
 const synth = {
   kick: () => (tone(180, 0.09, 'sine', 0.3, 0, -90), noise(0.05, 0.1, 0, 800)),
-  shot: () => (tone(140, 0.14, 'sine', 0.35, 0, -80), noise(0.1, 0.18, 0, 1500)),
-  whistle: () => (tone(2300, 0.25, 'sine', 0.15), tone(2400, 0.25, 'sine', 0.15, 0.3)),
+  // a soft leather swish instead of a loud "pow"
+  shot: () => (noise(0.14, 0.1, 0, 1700), tone(160, 0.08, 'sine', 0.14, 0, -60)),
+  whistle: () => tone(2350, 1.4, 'sine', 0.13),
   save: () => (noise(0.12, 0.25, 0, 500), tone(200, 0.1, 'square', 0.1)),
+  goal: () => {
+    if (!crowdBus) noise(1.4, 0.14, 0, 900);
+    // clap texture for roughly two seconds in the offline fallback
+    for (let i = 0; i < 10; i++) noise(0.045, 0.055, i * 0.17, 1800);
+    [659, 880, 1175].forEach((f, i) => tone(f, 0.18, 'triangle', 0.12, i * 0.09));
+  },
 };
 
 export const sfx = {
@@ -136,21 +145,23 @@ export const sfx = {
   good: () => sfxOn && (tone(523, 0.1, 'triangle', 0.18), tone(784, 0.15, 'triangle', 0.18, 0.09)),
   bad: () => sfxOn && tone(220, 0.2, 'sawtooth', 0.12, 0, -80),
   kick: () => playMatchSfx('kick', 0.75, synth.kick),
-  shot: () => playMatchSfx('shot', 0.85, synth.shot),
+  shot: () => {
+    if (!sfxOn) return;
+    const now = ctx?.currentTime ?? 0;
+    if (now - lastShot < 0.5) return; // shots can fire repeatedly in a tight sequence
+    lastShot = now;
+    playMatchSfx('shot', 0.5, synth.shot);
+  },
   whistle: () => {
     if (!sfxOn) return;
     const now = ctx?.currentTime ?? 0;
-    if (now - lastWhistle < 0.35) return;
+    if (now - lastWhistle < 2.6) return; // the new whistle is a long single blast
     lastWhistle = now;
-    playMatchSfx('whistle', 0.55, synth.whistle);
+    playMatchSfx('whistle', 0.45, synth.whistle);
   },
   save: () => playMatchSfx('save', 0.8, synth.save),
-  goal: () => {
-    if (!sfxOn) return;
-    // the recorded crowd roars in a watched match; the synth roar covers quick results
-    if (!crowdBus) noise(1.6, 0.2, 0, 900);
-    [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.25, 'triangle', 0.2, i * 0.12));
-  },
+  // party poppers / tiny firecrackers; the crowd roar is played separately by the controller
+  goal: () => playMatchSfx('goal', 0.85, synth.goal),
   coin: () => sfxOn && (tone(988, 0.07, 'square', 0.1), tone(1319, 0.2, 'square', 0.1, 0.07)),
 };
 
