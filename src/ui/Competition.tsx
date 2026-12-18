@@ -203,19 +203,22 @@ function FriendChallenges() {
         <>
           {list.filter((c) => !c.mine).length === 0 && <p className="muted">{t('No challenges published yet. Be the first!')}</p>}
           {list.map((c) => (
-            <div key={c.code} className="news" style={{ alignItems: 'center' }}>
-              <Logo icon={c.icon} color={c.color} color2={c.color2} size={26} />
-              <span className="grow"><b>{c.club}</b> <span className="muted">· {c.manager}</span>
+            <div key={c.code} className="news ch-row" style={{ flexWrap: 'wrap', rowGap: 6 }}>
+              <Logo icon={c.icon} color={c.color} color2={c.color2} size={34} />
+              <span className="grow" style={{ minWidth: 140 }}>
+                <b>{c.club}</b> <span className="muted">· {c.manager}</span>
                 <div className="hint">{t('Season {n} · squad strength {s}', { n: c.season, s: c.strength })} · {c.players.length} {t('players')}</div>
               </span>
               {c.mine ? (
-                <Btn small disabled={busy} onClick={() => void unpublish(c.code)}>{t('Take down')}</Btn>
+                <div className="ch-btns" style={{ width: '100%' }}>
+                  <Btn small disabled={busy} onClick={() => void unpublish(c.code)}>{t('Take down')}</Btn>
+                </div>
               ) : (
-                <>
+                <div className="ch-btns" style={{ width: '100%' }}>
                   <Btn small kind="green" onClick={() => go('match', { challenge: { ch: c, home: true }, mode: 'watch' })}>{t('🏠 Watch')}</Btn>
                   <Btn small onClick={() => go('match', { challenge: { ch: c, home: false }, mode: 'watch' })}>{t('✈️ Away')}</Btn>
                   <Btn small kind="ghost" onClick={() => go('match', { challenge: { ch: c, home: true }, mode: 'quick' })}>{t('⚡ Quick')}</Btn>
-                </>
+                </div>
               )}
             </div>
           ))}

@@ -173,6 +173,11 @@ label.f { display: flex; flex-direction: column; gap: 4px; font-weight: 600; fon
 .prow .nm { font-weight: 700; } .prow .sub { font-size: 12px; color: var(--muted); }
 .news { display: flex; gap: 8px; padding: 6px 0; border-top: 2px dashed var(--line); font-size: 14px; }
 .news:first-child { border-top: 0; }
+/* challenge rows: info on top, full-width buttons under it */
+.ch-row { align-items: center; }
+.ch-row .grow { line-height: 1.25; }
+.ch-btns { display: flex; gap: 6px; }
+.ch-btns .btn { flex: 1; min-width: 76px; }
 /* cloud sync */
 .cloud-banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 14px; background: var(--yellow); color: var(--navy); border-bottom: 3px solid var(--navy); font-size: 14px; font-weight: 600; }
 .cloud-offer { margin-top: 10px; padding: 10px; border: 3px solid var(--navy); border-radius: 14px; background: #fff8d6; }
