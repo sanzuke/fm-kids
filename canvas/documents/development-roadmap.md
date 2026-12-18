@@ -28,7 +28,7 @@ Rencana fitur lanjutan hasil diskusi (tertulis agar tidak hilang). Dokumen desai
 - Memanfaatkan tabel `game_*` yang sudah dirancang untuk server-run transfers.
 
 ### 4. Kehidupan pemain di luar lapangan
-- [ ] Kepribadian & moral pemain (pemarah/pemalu) → memengaruhi latihan dan performa match
+- [x] Kepribadian & moral pemain: setiap pemain punya sifat (Tenang/Ceria/Pemarah/Pemalu/Pemimpin) dan semangat tim 0–100 yang naik-turun per laga (main menang +8, dicadangkan −5; friendly dihitung setengah; sifat memodulasi); semangat menggeser atribut efektif ±3 di match sim. Wajah moral di baris Skuad, kartu Karakter + Semangat tim di profil pemain. Save lama migrasi via `ensureMoods`. Teruji: `scripts/mood-check.ts`
 - [ ] Dinamika ruang ganti: pengaruh kapten, konflik, tuntutan waktu bermain
 
 ### 5. Pengalaman match yang lebih hidup

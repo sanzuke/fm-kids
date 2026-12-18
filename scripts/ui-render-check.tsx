@@ -21,6 +21,7 @@ import { useStore } from '../src/store';
 import { Schedule } from '../src/ui/Competition';
 import { Dashboard } from '../src/ui/Dashboard';
 import { Menu } from '../src/ui/Intro';
+import { Squad } from '../src/ui/Squad';
 import { Trophies } from '../src/ui/Management';
 import { ensureExtras } from '../src/game/world';
 
@@ -36,6 +37,13 @@ if (!dash.includes('Pergi ke…') && !dash.includes('Go to…')) throw new Error
 
 const menu = renderToString(<Menu />);
 if (!/Mode Tantangan|Challenge mode/.test(menu)) throw new Error('FAIL: challenge-mode button missing from Menu');
+
+// Note: under SSR, useStore() reads the store's INITIAL state (zustand's getInitialState),
+// so components that read params (PlayerProfile) show their fallback here — the real
+// browser is fine. The squad list reads g through useG() and works, so it is what we check.
+useStore.setState({ params: {} });
+const squad = renderToString(<Squad />);
+if (!/[😀🙂😐🙁😠]/.test(squad)) throw new Error('FAIL: mood faces missing from the squad list');
 
 const sched = renderToString(<Schedule />);
 if (!/Tantang Teman|Challenge a Friend/.test(sched)) throw new Error('FAIL: challenge card missing from Schedule');

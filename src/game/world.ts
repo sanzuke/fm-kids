@@ -1,5 +1,5 @@
-import type { Attr, ChallengePlayer, Club, Fixture, FriendChallenge, GameState, Player, Pos, SponsorDeal, SponsorObjective, SponsorObjectiveKind, SponsorOffer, SponsorTier, Step, TableRow } from './types';
-import { ATTRS, ATTR_LABEL } from './types';
+import type { Attr, ChallengePlayer, Club, Fixture, FriendChallenge, GameState, Personality, Player, Pos, SponsorDeal, SponsorObjective, SponsorObjectiveKind, SponsorOffer, SponsorTier, Step, TableRow } from './types';
+import { ATTRS, ATTR_LABEL, PERSONALITIES } from './types';
 import { autoLineup, fit, slotsOf, FORMATION_IDS } from './formations';
 import { calcOvr, calcSalary, calcValue, calcValue as _cv, clamp, createWorld, divName, ICONS, makePlayer, mulberry, PALETTE, ri, SQUAD_SHAPE } from './data';
 import type { Challenge, FormationId } from './types';
@@ -318,7 +318,7 @@ export function makeSetup(g: GameState, clubId: number, kit: 'home' | 'away', vs
     style = (['short', 'long', 'counter'] as const)[club.id % 3];
     captain = best(lineupIds.map((id) => P(g, id)))?.id ?? -1;
   }
-  const lineup = lineupIds.map((id) => P(g, id));
+  const lineup = lineupIds.map((id) => P(g, id)).map(moodTuned);
   {
     // safety net: fill empty slots so a match can always be played, even if a
     // club somehow has fewer than 11 players available (world gen, transfers…)
@@ -330,7 +330,7 @@ export function makeSetup(g: GameState, clubId: number, kit: 'home' | 'away', vs
     }
     lineup.length = 11;
   }
-  const bench = sq.filter((p) => !lineupIds.includes(p.id) && !unavailable(p)).sort((a, b) => b.ovr - a.ovr).slice(0, 7);
+  const bench = sq.filter((p) => !lineupIds.includes(p.id) && !unavailable(p)).sort((a, b) => b.ovr - a.ovr).slice(0, 7).map(moodTuned);
   let color = club.color;
   let color2 = club.color2;
   if (kit === 'away') {
@@ -452,6 +452,7 @@ export function finishUserMatch(g: GameState, f: Fixture, res: MatchResult): Use
     const tp = f.home === me ? f.pens[1] : f.pens[0];
     outcome = mp > tp ? 'win' : 'loss';
   }
+  applyMatchMood(g, f, res, outcome);
   const lines: string[] = [];
   let reward = 0;
   const club = userClub(g);
@@ -1326,8 +1327,60 @@ export function ensureExtras(g: GameState) {
   g.continental ??= null;
   g.challenge ??= null;
   g.legends ??= [];
+  ensureMoods(g);
   ensureSponsors(g);
 }
+
+/** Older saves get team spirit: neutral mood, a personality derived from the player id. */
+function ensureMoods(g: GameState) {
+  for (const p of g.players) {
+    if (p.mood === undefined) p.mood = 70;
+    if (!p.personality) p.personality = PERSONALITIES[p.id % PERSONALITIES.length];
+  }
+}
+
+// ---------- team spirit (mood) ----------
+/** The face that shows how a player feels this week. */
+export const moodFace = (p: Pick<Player, 'mood'>): string => {
+  const m = p.mood ?? 70;
+  return m >= 80 ? '😀' : m >= 60 ? '🙂' : m >= 40 ? '😐' : m >= 25 ? '🙁' : '😠';
+};
+
+/** How one result moves one player; personalities bend the same outcome. */
+function moodShift(p: Player, outcome: 'win' | 'draw' | 'loss', played: boolean, friendly: boolean): number {
+  let base = played ? (outcome === 'win' ? 8 : outcome === 'draw' ? 3 : -7) : -5;
+  const per: Personality = p.personality ?? 'calm';
+  if (!played && per === 'grumpy') base = -9;
+  if (per === 'cheerful') base = Math.round(base * 1.25);
+  else if (per === 'shy') base = Math.round(base * 0.4);
+  else if (per === 'leader') base = played && (outcome === 'win' || outcome === 'loss') ? (outcome === 'win' ? 10 : -4) : base;
+  return friendly ? Math.round(base * 0.5) : base;
+}
+
+/** The manager's players react to the result they were part of. */
+function applyMatchMood(g: GameState, f: Fixture, res: MatchResult, outcome: 'win' | 'draw' | 'loss') {
+  const userSide: 0 | 1 = f.home === g.userClub ? 0 : 1;
+  const friendly = f.comp === 'friendly';
+  for (const ps of res.players) {
+    if (ps.side !== userSide) continue;
+    const p = P(g, ps.pid);
+    if (!p || p.clubId !== g.userClub) continue;
+    const before = p.mood ?? 70;
+    p.mood = clamp(before + moodShift(p, outcome, ps.secs > 0, friendly), 10, 100);
+    if (before >= 35 && p.mood < 35) pushNews(g, 'info', `😠 ${p.name} is unhappy with life at the club.`);
+  }
+}
+
+/** Spirit nudges performance: a happy player plays a little better, a sulker worse. */
+const moodTuned = (p: Player): Player => {
+  const b = clamp(Math.round(((p.mood ?? 70) - 70) / 10), -3, 3);
+  if (!b) return p;
+  return {
+    ...p,
+    speed: clamp(p.speed + b, 12, 97), shooting: clamp(p.shooting + b, 12, 97), passing: clamp(p.passing + b, 12, 97),
+    dribbling: clamp(p.dribbling + b, 12, 97), defending: clamp(p.defending + b, 12, 97), stamina: clamp(p.stamina + b, 12, 97),
+  };
+};
 
 /** Old saves had no contracts; hand those out once. New players get one when they are created. */
 export function ensureContracts(g: GameState) {

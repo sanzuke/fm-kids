@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useG, useStore } from '../store';
 import { AttrBars, Avatar, Btn, Coins, LineChart, Modal, Nationality, OvrBadge, PageTitle, PlayerCard, PosBadge, PosBadges, Bar, ShirtNo, StatusTags } from './kit';
+import { moodFace } from '../game/world';
 import { ACADEMY, MAX_EXTRA_POS, P, renewalFee, renewContract, clubOf, setNumber, shirtOf, intensiveSession, learnablePositions, listForSale, sellNow, setPosTraining, setTraining, unavailable, userClub, userSquad } from '../game/world';
+import { PERSONALITY_DESC, PERSONALITY_ICON, PERSONALITY_LABEL } from '../game/types';
 import { POSITIONS, ATTRS, ATTR_ICON, ATTR_LABEL, type Attr, type Player, type Pos } from '../game/types';
 import { askPrice } from '../game/world';
 import { divName } from '../game/data';
@@ -34,7 +36,7 @@ export function Squad() {
             {sq.map((p) => (
               <tr key={p.id} className="click" onClick={() => go('player', { id: p.id })}>
                 <td><ShirtNo p={p} /></td>
-                <td><div className="row" style={{ flexWrap: 'nowrap' }}><Avatar p={p} color={club.color} size={38} /><div><b>{p.name}</b>{g.tactics.captain === p.id && <span className="tag orange" style={{ marginLeft: 6 }} title={t('Captain')}>C</span>}{p.loan && <span className="tag" style={{ marginLeft: 6 }}>{t('LOAN')}</span>}{p.contract === 1 && <span className="tag orange" style={{ marginLeft: 6 }} title={t('Contract ends this season')}>{t('FINAL')}</span>}{g.tactics.lineup.includes(p.id) ? <span className="tag green" style={{ marginLeft: 6 }} title={t('In the starting eleven')}>{t('XI')}</span> : <span className="tag grey" style={{ marginLeft: 6 }} title={t('Substitute')}>{t('SUB')}</span>}<StatusTags p={p} /></div></div></td>
+                <td><div className="row" style={{ flexWrap: 'nowrap' }}><Avatar p={p} color={club.color} size={38} /><div><b>{p.name}</b>{g.tactics.captain === p.id && <span className="tag orange" style={{ marginLeft: 6 }} title={t('Captain')}>C</span>}{p.loan && <span className="tag" style={{ marginLeft: 6 }}>{t('LOAN')}</span>}{p.contract === 1 && <span className="tag orange" style={{ marginLeft: 6 }} title={t('Contract ends this season')}>{t('FINAL')}</span>}{g.tactics.lineup.includes(p.id) ? <span className="tag green" style={{ marginLeft: 6 }} title={t('In the starting eleven')}>{t('XI')}</span> : <span className="tag grey" style={{ marginLeft: 6 }} title={t('Substitute')}>{t('SUB')}</span>}<StatusTags p={p} /><span title={t('Team spirit {n}%', { n: Math.round(p.mood ?? 70) })} style={{ marginLeft: 4 }}>{moodFace(p)}</span></div></div></td>
                 <td><Nationality p={p} /></td><td><PosBadges p={p} /></td><td>{p.age}</td><td><OvrBadge v={p.ovr} /></td><td>{p.pot}</td>
                 <td>{p.speed}</td><td>{p.shooting}</td><td>{p.passing}</td><td>{p.dribbling}</td><td>{p.defending}</td><td>{p.stamina}</td>
                 <td><Coins n={p.value} /></td>
@@ -68,6 +70,18 @@ export function PlayerProfile() {
           <div style={{ flex: 1, minWidth: 220 }}>
             <div className="row"><b>{t('Overall')}</b><OvrBadge v={p.ovr} /><b>{t('Potential')}</b><OvrBadge v={p.pot} /></div>
             {unavailable(p) || (p.yellows ?? 0) > 0 ? <div className="row" style={{ marginTop: 6 }}><b>{t('Status')}</b><span><StatusTags p={p} /></span><span className="hint">{(p.injury ?? 0) > 0 ? t('Injured: back in {n} matchdays', { n: p.injury ?? 0 }) : (p.ban ?? 0) > 0 ? t('Suspended for the next match') : ''}</span></div> : null}
+            <div className="row" style={{ marginTop: 6 }}>
+              <b>{t('Character')}</b>
+              <span className="tag">{PERSONALITY_ICON[p.personality ?? 'calm']} {t(PERSONALITY_LABEL[p.personality ?? 'calm'])}</span>
+              <span className="hint">{t(PERSONALITY_DESC[p.personality ?? 'calm'])}</span>
+            </div>
+            <div className="row" style={{ marginTop: 6 }}>
+              <b>{t('Team spirit')}</b>
+              <span style={{ fontSize: 18 }}>{moodFace(p)}</span>
+              <Bar value={p.mood ?? 70} max={100} />
+              <b>{Math.round(p.mood ?? 70)}%</b>
+            </div>
+            <p className="hint" style={{ marginTop: 2 }}>{t('Wins lift the mood, sitting on the bench lowers it — and it nudges match performance a little.')}</p>
             {shirtOf(p) !== undefined && (
               <div className="row" style={{ marginTop: 6 }}>
                 <b>{t('Shirt number')}</b><ShirtNo p={p} />

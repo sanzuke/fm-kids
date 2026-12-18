@@ -87,6 +87,10 @@ export interface Player {
   seasonRating: number;
   /** finished seasons, oldest first (absent on older saves) */
   career?: CareerSeason[];
+  /** how the player reacts to club life (absent on older saves) */
+  personality?: Personality;
+  /** team spirit 0–100; it nudges match performance a little (absent on older saves) */
+  mood?: number;
 }
 
 export interface Club {
@@ -164,6 +168,23 @@ export interface SponsorOffer {
 
 /** The alternate careers a manager can start from the menu. */
 export type ScenarioId = 'broke' | 'rescue' | 'cuprun';
+
+/** How a player tends to react to life at the club; it modulates how their mood moves. */
+export type Personality = 'calm' | 'cheerful' | 'grumpy' | 'shy' | 'leader';
+export const PERSONALITIES: Personality[] = ['calm', 'cheerful', 'grumpy', 'shy', 'leader'];
+export const PERSONALITY_ICON: Record<Personality, string> = {
+  calm: '😌', cheerful: '😄', grumpy: '😠', shy: '😶', leader: '🧭',
+};
+export const PERSONALITY_LABEL: Record<Personality, string> = {
+  calm: 'Calm', cheerful: 'Cheerful', grumpy: 'Grumpy', shy: 'Shy', leader: 'Leader',
+};
+export const PERSONALITY_DESC: Record<Personality, string> = {
+  calm: 'Takes wins and losses in stride.',
+  cheerful: 'Bounces back quickly after setbacks.',
+  grumpy: 'Sulks when left out of the team.',
+  shy: 'Barely reacts to results either way.',
+  leader: 'Lifted by big nights, especially as captain.',
+};
 
 /** A finished friendly played against a published club, reported back to its owner. */
 export interface ChallengeResult {
