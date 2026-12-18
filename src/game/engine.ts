@@ -72,7 +72,7 @@ export interface Agent {
   diveY: number;
   diveDir: number;
   leaving: boolean;
-  forced: null | 'pass' | 'freekick';
+  forced: null | 'pass' | 'freekick' | 'corner' | 'penalty';
   celebT: number;
   phase: number; // animation phase seed
   yellow: boolean;
@@ -187,6 +187,8 @@ export class MatchEngine {
   subsLeft: [number, number] = [3, 3];
   setups: [Setup, Setup];
   half = 1;
+  /** seconds of penalty drama left; highlights stay hot while it runs */
+  penaltyT = 0;
   firstKick: 0 | 1;
   scorerAgent: Agent | null = null;
   scorerSide: 0 | 1 = 0;
@@ -481,6 +483,7 @@ export class MatchEngine {
     if (this.controlled && !this.agents.includes(this.controlled)) this.controlled = null;
     this.clock += dt;
     this.phaseT += dt;
+    this.penaltyT = Math.max(0, this.penaltyT - dt);
 
     if (this.phase === 'kickoff') {
       this.moveAgents(dt, true);
@@ -767,8 +770,8 @@ export class MatchEngine {
       const ahead = clamp(ou + 0.13 + (a.hu - 0.5) * 0.12, 0.1, 0.96);
       u = u * 0.6 + ahead * 0.4;
     }
-    // restart set pieces: attackers crowd the box on corners
-    if (b.dead > 0 && ps === a.side && !isGK && ballU > 0.9 && a.hu > 0.4) {
+    // restart set pieces: attackers crowd the box on corners (not during a penalty)
+    if (b.dead > 0 && this.penaltyT <= 0 && ps === a.side && !isGK && ballU > 0.9 && a.hu > 0.4) {
       u = 0.9;
       v = 0.3 + ((a.id * 0.37) % 0.4);
     }
@@ -813,6 +816,17 @@ export class MatchEngine {
 
     if (forced === 'freekick' && d < 30) {
       this.shoot(a, pressure);
+      return;
+    }
+    if (forced === 'penalty' && d < 40) {
+      this.shoot(a, pressure, 0.18); // takers convert penalties more often than open play
+      return;
+    }
+    if (forced === 'corner') {
+      // a corner is crossed toward the box; the pass() lofting carries it in the air.
+      // fromGK=true allows the long range a corner arc needs
+      const opt = this.bestPass(a, setup, true);
+      if (opt) this.pass(a, opt, setup);
       return;
     }
     if (a.slotPos === 'GK') {
@@ -928,7 +942,7 @@ export class MatchEngine {
     a.vx *= 0.5; a.vy *= 0.5;
   }
 
-  private shoot(a: Agent, pressure: number) {
+  private shoot(a: Agent, pressure: number, spotBonus = 0) {
     const b = this.ball;
     const gx = this.goalX(a.side);
     const d = dist(a.x, a.y, gx, H / 2);
@@ -943,7 +957,7 @@ export class MatchEngine {
     let outcome: ShotInfo['outcome'] = 'miss';
     if (onTarget) {
       const cornerBonus = (Math.abs(ty - H / 2) / GOAL_HALF) * 0.12 + (tz > 1.6 || tz < 0.4 ? 0.05 : 0);
-      const pSave = clamp(tv('match.keeperSkill') + (gk.eff.defending - a.eff.shooting) / 230 + (d > 20 ? 0.12 : 0) - cornerBonus, 0.12, 0.8);
+      const pSave = clamp(tv('match.keeperSkill') + (gk.eff.defending - a.eff.shooting) / 230 + (d > 20 ? 0.12 : 0) - cornerBonus - spotBonus, 0.12, 0.8);
       outcome = Math.random() < pSave ? 'save' : 'goal';
     }
     const speed = clamp(20 + a.eff.shooting * 0.14, 22, 34);
@@ -961,7 +975,12 @@ export class MatchEngine {
     b.passDest = null;
     let diveY = ty;
     if (outcome === 'goal') diveY = ty + (ty > H / 2 ? -1 : 1) * (1.8 + Math.random() * 1.5);
-    if (outcome === 'miss') diveY = clamp(ty, H / 2 - 3, H / 2 + 3);
+    if (outcome === 'miss') {
+      diveY = clamp(ty, H / 2 - 3, H / 2 + 3);
+      // a shot just wide is sometimes deflected away by a defender: a corner, not a goal kick.
+      // this keeps corners happening often enough to be part of every match
+      if (Math.abs(ty - H / 2) < GOAL_HALF + 3.5 && Math.random() < 0.55) b.lastTouch = gk;
+    }
     b.shot = { side: a.side, outcome, ty, tz, T, t: 0, shooter: a, gk, diveY: clamp(diveY, H / 2 - 4.5, H / 2 + 4.5) };
     a.state = 'shoot';
     a.stateT = 0.4;
@@ -977,7 +996,7 @@ export class MatchEngine {
   }
 
   // ---------- restarts ----------
-  private restart(kind: 'throw' | 'corner' | 'goalkick' | 'freekick' | 'offside', side: 0 | 1, x: number, y: number) {
+  private restart(kind: 'throw' | 'corner' | 'goalkick' | 'freekick' | 'offside' | 'penalty', side: 0 | 1, x: number, y: number) {
     const b = this.ball;
     b.owner = null;
     b.shot = null;
@@ -987,25 +1006,49 @@ export class MatchEngine {
     b.z = 0;
     b.x = x;
     b.y = y;
-    b.dead = kind === 'corner' ? 1.2 : 0.9;
+    b.dead = kind === 'corner' ? 1.2 : kind === 'penalty' ? 2.4 : 0.9;
     b.restartSide = side;
     let taker: Agent;
     if (kind === 'goalkick') taker = this.gk(side);
-    else {
+    else if (kind === 'penalty') {
+      taker = this.agents
+        .filter((a) => a.side === side && a.slotPos !== 'GK' && a.state !== 'fallen' && !a.injured)
+        .sort((p, q) => q.eff.shooting - p.eff.shooting)[0] ?? this.gk(side);
+    } else {
       taker = this.agents
         .filter((a) => a.side === side && a.slotPos !== 'GK' && a.state !== 'fallen')
         .sort((p, q) => dist(p.x, p.y, x, y) - dist(q.x, q.y, x, y))[0] ?? this.gk(side);
     }
-    taker.x = clamp(x - (x > W / 2 ? -1 : 1) * 0.0 + (kind === 'corner' ? (x < W / 2 ? -0.2 : 0.2) : 0), -1, W + 1);
-    taker.y = clamp(y + (y < 1 ? -0.8 : y > H - 1 ? 0.8 : 0), -1.5, H + 1.5);
+    taker.x = clamp(x - (x > W / 2 ? -1 : 1) * 0.0 + (kind === 'corner' ? (x < W / 2 ? -0.2 : 0.2) : 0) - (kind === 'penalty' ? this.dir(side) * 1.4 : 0), -1, W + 1);
+    taker.y = kind === 'penalty' ? H / 2 : clamp(y + (y < 1 ? -0.8 : y > H - 1 ? 0.8 : 0), -1.5, H + 1.5);
     taker.vx = taker.vy = 0;
     taker.state = 'idle';
     taker.stateT = 0;
-    taker.forced = kind === 'freekick' || kind === 'offside' ? 'freekick' : 'pass';
+    taker.forced = kind === 'corner' ? 'corner' : kind === 'penalty' ? 'penalty' : kind === 'freekick' || kind === 'offside' ? 'freekick' : 'pass';
     b.taker = taker;
     if (kind === 'corner') {
       this.teamStats[side].corners++;
       this.emit('corner', side, `🚩 ${this.minute}' Corner kick`);
+    } else if (kind === 'penalty') {
+      // everyone except the taker and the defending keeper clears the penalty area
+      const boxNear = this.goalX(side) < W / 2;
+      for (const a of this.agents) {
+        if (a === taker || (a.slotPos === 'GK' && a.side !== side)) continue;
+        const inBox = boxNear ? a.x < 17.5 : a.x > W - 17.5;
+        if (inBox) {
+          a.x = boxNear ? 18.5 : W - 18.5;
+          a.y = H / 2 + (a.hu - 0.5) * 30;
+          a.vx = a.vy = 0;
+        }
+      }
+      this.penaltyT = 5;
+      this.emit('foul', side, `⚽ PENALTY! ${taker.player.name} steps up…`, taker.player.id);
+    } else if (kind === 'throw') {
+      this.emit('talk', side, `🤾 ${this.minute}' Throw-in`);
+    } else if (kind === 'goalkick') {
+      this.emit('talk', side, `🥅 ${this.minute}' Goal kick`);
+    } else if (kind === 'freekick') {
+      this.emit('talk', side, `🎯 ${this.minute}' Free kick`);
     }
   }
 
@@ -1065,7 +1108,9 @@ export class MatchEngine {
         return;
       }
       const last = b.lastTouch?.side ?? defender;
-      if (last === defender) {
+      // an attacking ball over the byline (overcooked cross or shot) is sometimes
+      // deflected behind by a defender, so corners keep flowing like real matches
+      if (last === defender || (Math.abs(b.y - H / 2) < 20 && Math.random() < 0.3)) {
         this.restart('corner', this.opponent(defender), b.x < 0 ? 0.3 : W - 0.3, b.y < H / 2 ? 0.5 : H - 0.5);
       } else {
         this.restart('goalkick', defender, b.x < 0 ? 5.5 : W - 5.5, H / 2);
@@ -1204,7 +1249,14 @@ export class MatchEngine {
             this.teamStats[d.side].fouls++;
             this.emit('foul', d.side, `❗ ${this.minute}' Foul by ${d.player.name}`, d.player.id);
             this.afterFoul(d, o);
-            this.restart('freekick', o.side, clamp(o.x, 1, W - 1), clamp(o.y, 1, H - 1));
+            // a foul on an attacker inside the penalty area is a penalty kick
+            const gx = this.goalX(o.side);
+            const inBox = (gx < W / 2 ? o.x < 16.5 : o.x > W - 16.5) && Math.abs(o.y - H / 2) < 20.15;
+            if (inBox) {
+              this.restart('penalty', o.side, gx < W / 2 ? 11 : W - 11, H / 2);
+            } else {
+              this.restart('freekick', o.side, clamp(o.x, 1, W - 1), clamp(o.y, 1, H - 1));
+            }
             return;
           }
         }

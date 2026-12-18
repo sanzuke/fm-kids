@@ -32,9 +32,10 @@ Rencana fitur lanjutan hasil diskusi (tertulis agar tidak hilang). Dokumen desai
 - [ ] Dinamika ruang ganti: pengaruh kapten, konflik, tuntutan waktu bermain
 
 ### 5. Pengalaman match yang lebih hidup
+- [x] Tendangan pojok, lemparan ke dalam & penalti: semua restart kini diumumkan di ticker (🤾 lempar ke dalam, 🥅 tendangan gawang, 🎯 tendangan bebas, 🚩 corner); corner dilakukan sebagai umpan silang ke kotak penalti; frekuensi corner dinaikkan lewat defleksi (tembakan tipis di sisi tiang dan bola serangan di belakang gawang kadang dibelakangkan bek → corner); **penalti di pertandingan**: pelanggaran pada penyerang di kotak penalti → semua keluar kotak kecuali eksekutor & kiper, penendang terbaik mengeksekusi, mode Highlights tetap fokus. Teruji: `scripts/setpiece-check.ts`
 - [ ] Highlight dikurasi: 6–10 momen terpenting sebagai cuplikan berkomentar
 - [ ] Keputusan mid-match: prompt pergantian saat pemain lelah
-- [ ] Drama adu penalti di final Piala
+- [x] Drama adu penalti di final Piala (sudah ada: adu penalti saat seri di piala/turnamen)
 
 ### 6. Konten & replayability
 - [x] Skenario/Challenge mode: tombol **🎮 Challenge mode** di Menu utama membuka tiga karier alternatif — 💸 Klub Bangkrut (200 koin, bintang pergi, skuad tua), 🪂 Misi Penyelamatan (divisi Bronze, reputasi 1, klub terlemah naik menggantikan tempatmu), 🏆 Piala Musim Pertama (hadiah 5000 koin saat Kids Cup dimenangkan di musim pertama). Dunia diubah sebelum jadwal digambar (`applyScenario` di dalam `newGame`), status skenario tersimpan di `GameState.scenario`. Teruji: `scripts/scenario-check.ts`

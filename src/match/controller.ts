@@ -38,7 +38,7 @@ export class MatchController {
   /** Is something exciting happening? Used by highlights mode. */
   private hot() {
     const e = this.engine;
-    if (e.phase === 'goal' || e.ball.shot) return true;
+    if (e.phase === 'goal' || e.ball.shot || e.penaltyT > 0) return true;
     const b = e.ball;
     const dg = Math.min(Math.hypot(b.x - W, b.y - H / 2), Math.hypot(b.x, b.y - H / 2));
     return dg < 30;

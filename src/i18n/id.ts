@@ -693,6 +693,11 @@ export const id: Dictionary = {
     'You are out of the Champions Cup. Win the top flight again to return!': 'Kamu tersingkir dari Piala Juara Benua. Menangkan divisi utama lagi untuk kembali!',
     '🌍 Champions Cup: you qualified as champions! Play it from the Home screen.': '🌍 Piala Juara Benua: kamu lolos sebagai juara! Mainkan dari layar Beranda.',
     '🌍 You will represent the league in the Champions Cup!': '🌍 Kamu akan mewakili liga di Piala Juara Benua!',
+    // set pieces
+    '🤾 {m}\' Throw-in': '🤾 Lemparan ke dalam {m}\'',
+    '🥅 {m}\' Goal kick': '🥅 Tendangan gawang {m}\'',
+    '🎯 {m}\' Free kick': '🎯 Tendangan bebas {m}\'',
+    '⚽ PENALTY! {a} steps up…': '⚽ PENALTI! {a} siap mengeksekusi…',
     // World Cup
     '🏆 World Cup': '🏆 Piala Dunia',
     'Top two in your division — play the national selections for the World Cup! Round {n}: {opp}.': 'Dua besar divismu — hadapi timnas seleksi demi Piala Dunia! Babak {n}: {opp}.',
