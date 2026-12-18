@@ -48,5 +48,6 @@ Rencana fitur lanjutan hasil diskusi (tertulis agar tidak hilang). Dokumen desai
 
 ## Catatan
 - Semua fitur lokal harus tetap jalan tanpa backend (pola yang sudah dipakai Scouting/Cloud).
+- Perbaikan sprite (keluhan pemain): tackle/celebrate/realistik tidak lagi terpotong batas frame; alat cek: `scripts/sprite-bounds.ts`.
 - Tidak ada judi / loot berbayar — sesuai prinsip desain utama.
 - Sumber data yang tersedia dan bisa dipakai ulang: `player.career`, `nations.ts`, fasilitas youth, engine match, backend auth + cloud save.

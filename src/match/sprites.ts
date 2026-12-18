@@ -52,7 +52,8 @@ interface Pose {
   eyes?: 'open' | 'closed' | 'happy';
 }
 
-function poseFor(name: AnimName, i: number, n: number): Pose {
+/** The pose params of one frame; exported so tooling can check that every frame fits its box. */
+export function poseFor(name: AnimName, i: number, n: number): Pose {
   const t = i / n;
   const ph = t * Math.PI * 2;
   switch (name) {
@@ -60,7 +61,7 @@ function poseFor(name: AnimName, i: number, n: number): Pose {
       return { bob: Math.sin(ph) * 0.9, lean: 0.02, lLeg: 0.08, rLeg: -0.08, lBend: 0, rBend: 0, lArm: 0.12 + Math.sin(ph) * 0.05, rArm: -0.12, eyes: 'open' };
     case 'run':
       return {
-        bob: -Math.abs(Math.sin(ph)) * 2.6, lean: 0.2,
+        bob: -Math.abs(Math.sin(ph)) * 1.6, lean: 0.2,
         lLeg: Math.sin(ph) * 1.05, rLeg: -Math.sin(ph) * 1.05,
         lBend: 0.25 + 1.0 * Math.max(0, Math.sin(ph + 1.4)), rBend: 0.25 + 1.0 * Math.max(0, -Math.sin(ph + 1.4)),
         lArm: -Math.sin(ph) * 1.2, rArm: Math.sin(ph) * 1.2,
@@ -68,7 +69,7 @@ function poseFor(name: AnimName, i: number, n: number): Pose {
       };
     case 'walk':
       return {
-        bob: -Math.abs(Math.sin(ph)) * 1.2, lean: 0.05,
+        bob: -Math.abs(Math.sin(ph)) * 0.8, lean: 0.05,
         lLeg: Math.sin(ph) * 0.55, rLeg: -Math.sin(ph) * 0.55, lBend: 0.1 + 0.4 * Math.max(0, Math.sin(ph + 1.4)), rBend: 0.1 + 0.4 * Math.max(0, -Math.sin(ph + 1.4)),
         lArm: -Math.sin(ph) * 0.5, rArm: Math.sin(ph) * 0.5,
         eyes: 'open',
@@ -81,19 +82,22 @@ function poseFor(name: AnimName, i: number, n: number): Pose {
       const k = [
         { r: -1.25, b: 1.7, lean: -0.12, bob: 0, la: 1.1, ra: -1.0 },
         { r: 1.2, b: 0.2, lean: 0.06, bob: -1, la: 1.3, ra: -0.9 },
-        { r: 1.95, b: 0.0, lean: 0.22, bob: -3, la: 1.5, ra: -1.2 },
+        { r: 1.95, b: 0.0, lean: 0.22, bob: -1.5, la: 1.5, ra: -1.2 },
         { r: 0.7, b: 0.4, lean: 0.14, bob: 0, la: 0.7, ra: -0.5 },
       ][i];
       return { bob: k.bob, lean: k.lean, lLeg: 0.1, rLeg: k.r, lBend: 0.3, rBend: k.b, lArm: k.la, rArm: k.ra, open: true, eyes: 'open' };
     }
     case 'tackle': {
+      // kept inside the frame: the folded back leg and the drop are tuned so the slide
+      // stays inside the 64-unit design box (checked by scripts/sprite-bounds.ts)
       const lean = [-0.6, -1.1, -1.25][i];
-      return { bob: 0, lean, dy: [3, 9, 12][i], lLeg: -1.0, rLeg: 1.55, lBend: 1.6, rBend: 0.0, lArm: -2.0, rArm: 2.2, open: true, eyes: 'closed' };
+      return { bob: 0, lean, dy: [1, 4, 6][i], lLeg: -1.0, rLeg: 1.55, lBend: 1.8, rBend: 0.0, lArm: -2.0, rArm: 2.2, open: true, eyes: 'closed' };
     }
     case 'celebrate':
-      // arms out wide and slightly up so the big head does not hide them
+      // arms out wide and slightly up so the big head does not hide them; the hop stays
+      // small so the hair crown keeps its headroom inside the frame
       return {
-        bob: -Math.abs(Math.sin(ph / 2 + 0.3)) * 6, lean: -0.05, lLeg: 0.5, rLeg: -0.5, lBend: 0.5, rBend: 0.5,
+        bob: -Math.abs(Math.sin(ph / 2 + 0.3)) * 3.2, lean: -0.05, dy: 3, lLeg: 0.5, rLeg: -0.5, lBend: 0.5, rBend: 0.5,
         lArm: i % 2 === 0 ? -1.9 : -2.02, rArm: i % 2 === 0 ? 2.02 : 1.9, armLen: 1.55, open: true, eyes: 'happy',
       };
     case 'dive':
@@ -413,7 +417,7 @@ function drawHead(c: CanvasRenderingContext2D, look: Look, open: boolean, eyes: 
   c.fillStyle = hairDark;
   if (look.hairStyle === 2) {
     c.beginPath();
-    c.arc(cx - 1, cy - 1, r + 3.0, 0, Math.PI * 2);
+    c.arc(cx - 1, cy - 1, r + 2.4, 0, Math.PI * 2);
     c.fill();
     for (const [dx, dy, rr] of [[-8, -8, 5], [-10, 1, 5], [6, -10, 5], [9, -2, 4]] as const) {
       c.beginPath();
@@ -483,7 +487,7 @@ function drawHead(c: CanvasRenderingContext2D, look: Look, open: boolean, eyes: 
   c.beginPath();
   if (look.hairStyle === 1) {
     c.moveTo(cx - r - 0.5, cy - 1);
-    c.quadraticCurveTo(cx - r, cy - r - 2, cx - 2, cy - r - 1.5);
+    c.quadraticCurveTo(cx - r, cy - r - 1.4, cx - 2, cy - r - 1.5);
     c.quadraticCurveTo(cx + 5, cy - r - 1, cx + r + 0.5, cy - 5);
     c.lineTo(cx + 8, cy - 10);
     c.lineTo(cx + 5.5, cy - 15.5);
@@ -739,7 +743,8 @@ function drawFigureChibi(c: CanvasRenderingContext2D, p: Pose, look: Look) {
   const o = rgba(OUTLINE, 0.55);
   const st = (w = 1.2) => { c.strokeStyle = o; c.lineWidth = w; };
   c.save();
-  c.translate(DESIGN / 2 - 1 + (p.dx ?? 0), 44 + p.bob * 1.5 + (p.dy ?? 0));
+  // chibi heads are huge: the figure sits lower so the hair keeps its headroom
+  c.translate(DESIGN / 2 - 1 + (p.dx ?? 0), 47 + p.bob * 1.5 + (p.dy ?? 0));
   c.rotate(p.lean * 0.6);
   // legs: stubby lines with simple boots
   for (const [side, ang, bend, back] of [[-1, p.lLeg, p.lBend, true], [1, p.rLeg, p.rBend, false]] as const) {
@@ -921,8 +926,12 @@ function drawFigureReal(c: CanvasRenderingContext2D, p: Pose, look: Look, anim: 
   const dy = (p.dy ?? 0) * (anim === 'dive' ? 0.5 : 1);
 
   c.save();
-  c.translate(DESIGN / 2 - 1 + dx, 43 + p.bob * 0.85 + dy);
+  // the realistic figure is taller than the 64-unit design box (long legs + big head),
+  // so it is drawn a touch smaller and sits low to keep hair and boots inside the frame
+  // (checked by scripts/sprite-bounds.ts)
+  c.translate(DESIGN / 2 - 1 + dx, 37 + p.bob * 0.85 + dy);
   c.rotate(lean);
+  c.scale(0.88, 0.88);
 
   const leg = (back: boolean, ang: number, bend: number) => {
     const hipX = back ? -2.4 : 2.4;
