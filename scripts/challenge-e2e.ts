@@ -6,7 +6,8 @@
 import { newGame, buildChallengeSnapshot, playChallenge, matchSetups } from '../src/game/world';
 import { simulate } from '../src/game/engine';
 import { useServer } from '../src/api/server';
-import { publishChallenge, listChallenges, unpublishChallenge } from '../src/api/challenges';
+import { publishChallenge, listChallenges, unpublishChallenge, reportChallengeResult } from '../src/api/challenges';
+import { challengeResult } from '../src/game/world';
 
 const URL = 'http://localhost:8000/api';
 const email = `e2e-$(date +%s)@example.test`.replace('$(date +%s)', String(Date.now()));
@@ -36,6 +37,19 @@ console.log('match:', fx.label, '→', res.score.join('-'));
 
 if (!opp.clubs.some((c) => c.challengeCode === mine.code)) throw new Error('FAIL: guest club not built');
 if (fx.comp !== 'friendly') throw new Error('FAIL: not a friendly');
+
+// the challenger's client reports the finished match to the club's owner
+fx.hg = 2; fx.ag = 1; fx.played = true; fx.scorers = [
+  { pid: 1, name: 'Tukang Gol', min: 10, side: opp.userClub === fx.home ? 0 : 1 },
+  { pid: 2, name: 'Bintang Tamu', min: 30, side: opp.userClub === fx.home ? 1 : 0 },
+];
+await reportChallengeResult(mine.code, challengeResult(opp, fx, mine.code, mine.club));
+const afterReport = await listChallenges();
+const reported = afterReport.find((c) => c.code === mine.code);
+if (!reported?.results?.length) throw new Error('FAIL: result not reported back');
+console.log('report ok:', JSON.stringify(reported.results[0]));
+if (reported.results[0].hg !== 1 || reported.results[0].ag !== 2) throw new Error('FAIL: report score wrong');
+if (reported.results[0].manager !== 'Sari') throw new Error('FAIL: report manager wrong');
 
 await unpublishChallenge(mine.code);
 const after = await listChallenges();

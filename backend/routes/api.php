@@ -46,6 +46,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('challenges', [ChallengeController::class, 'index']);
     Route::post('challenges', [ChallengeController::class, 'store']);
     Route::get('challenges/{challenge}', [ChallengeController::class, 'show']);
+    Route::post('challenges/{challenge}/results', [ChallengeController::class, 'results']);
     Route::delete('challenges/{challenge}', [ChallengeController::class, 'destroy']);
 
     Route::post('transfer-offers/{offer}/accept', [TransferOfferController::class, 'accept']);

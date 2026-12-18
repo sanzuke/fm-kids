@@ -30,7 +30,7 @@ class ChallengeController extends Controller
 
         $challenge = Challenge::updateOrCreate(
             ['user_id' => $request->user()->id],
-            [...$data, 'code' => Str::random(12)],
+            [...$data, 'code' => Str::random(12), 'results' => null], // a fresh snapshot forgets old reports
         );
 
         return response()->json(['data' => $this->present($challenge, true)], 201);
@@ -39,6 +39,30 @@ class ChallengeController extends Controller
     public function show(Challenge $challenge): JsonResponse
     {
         return response()->json(['data' => $this->present($challenge, false)]);
+    }
+
+    /** A manager reports a finished friendly played against this club (newest first, max 10). */
+    public function results(Request $request, Challenge $challenge): JsonResponse
+    {
+        $data = $request->validate([
+            'manager' => ['required', 'string', 'max:40'],
+            'club' => ['required', 'string', 'max:40'],
+            'hg' => ['required', 'integer', 'min:0', 'max:99'],
+            'ag' => ['required', 'integer', 'min:0', 'max:99'],
+            'home' => ['required', 'boolean'],
+            'scorers' => ['present', 'array', 'max:20'],
+            'scorers.*.name' => ['required', 'string', 'max:40'],
+            'scorers.*.min' => ['required', 'integer', 'min:0', 'max:120'],
+            'scorers.*.side' => ['required', 'integer', Rule::in(0, 1)],
+            'at' => ['required', 'integer', 'min:0'],
+        ]);
+
+        $results = $challenge->results ?? [];
+        array_unshift($results, $data);
+        $challenge->results = array_slice($results, 0, 10);
+        $challenge->save();
+
+        return response()->json(['data' => $this->present($challenge, $challenge->user_id === $request->user()->id)]);
     }
 
     public function destroy(Request $request, Challenge $challenge): JsonResponse
@@ -117,6 +141,7 @@ class ChallengeController extends Controller
             'style' => $c->style,
             'strength' => (int) $c->strength,
             'players' => $c->squad,
+            'results' => $c->results ?? [],
             'mine' => $mine,
         ];
     }

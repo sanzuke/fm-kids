@@ -162,6 +162,20 @@ export interface SponsorOffer {
   objective: SponsorObjective;
 }
 
+/** A finished friendly played against a published club, reported back to its owner. */
+export interface ChallengeResult {
+  /** the manager who played the match */
+  manager: string;
+  club: string;
+  /** goals: the challenge club's own first, then the challenger's */
+  hg: number;
+  ag: number;
+  /** true when the challenge club was the home side */
+  home: boolean;
+  scorers: { name: string; min: number; /** 0 = challenge club, 1 = challenger */ side: number }[];
+  at: number;
+}
+
 /** One compact player inside a friend challenge: the minimum a match needs. */
 export interface ChallengePlayer {
   name: string;
@@ -199,6 +213,8 @@ export interface FriendChallenge {
   players: ChallengePlayer[];
   /** true when this challenge belongs to the signed-in manager */
   mine?: boolean;
+  /** recent matches others played against this club (absent until the first report) */
+  results?: ChallengeResult[];
 }
 
 /** A retired player honoured in the Trophy Room as a club legend. */
@@ -255,6 +271,8 @@ export interface Fixture {
   label: string;
   season: number;
   scorers?: Scorer[];
+  /** share code of the friend challenge this friendly was played against (absent otherwise) */
+  challengeCode?: string;
 }
 
 export interface TableRow {

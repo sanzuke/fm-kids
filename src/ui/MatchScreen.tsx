@@ -4,8 +4,10 @@ import { Btn, Logo, Modal, OvrBadge, PosBadge, ShirtNo } from './kit';
 import { MatchEngine, type MatchResult, MATCH_SECONDS } from '../game/engine';
 import type { ReactNode } from 'react';
 import { MatchController, type MatchMode } from '../match/controller';
-import { finishUserMatch, matchSetups, playFriendly, playContinental, playChallenge, userFixture, P, type UserMatchOutcome } from '../game/world';
+import { finishUserMatch, matchSetups, playFriendly, playContinental, playChallenge, challengeResult, userFixture, P, type UserMatchOutcome } from '../game/world';
 import type { FriendChallenge } from '../game/types';
+import { reportChallengeResult } from '../api/challenges';
+import { readable } from '../api/server';
 import type { Fixture } from '../game/types';
 import { matchAmbience, sfx } from '../audio';
 import { FullscreenButton } from './Fullscreen';
@@ -192,6 +194,12 @@ export function MatchScreen() {
       setOutcome(finishUserMatch(x, fixture, res));
     });
     if (!ctl.fast) sfx.good();
+    // challenge friendlies are reported to the club's owner so they can follow their team
+    const ch = params.challenge as { ch: FriendChallenge } | undefined;
+    if (ch?.ch && fixture.challengeCode) {
+      reportChallengeResult(fixture.challengeCode, challengeResult(g, fixture, ch.ch.code, ch.ch.club))
+        .catch((e) => console.warn('challenge report failed:', readable(e)));
+    }
   }, [done, ctl, fixture, commit]);
 
   if (!ctl || !fixture || !s) {

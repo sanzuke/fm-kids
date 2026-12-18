@@ -20,6 +20,7 @@ class Challenge extends Model
     {
         return [
             'squad' => 'array',
+            'results' => 'array',
         ];
     }
 

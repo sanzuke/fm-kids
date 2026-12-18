@@ -220,6 +220,11 @@ function FriendChallenges() {
                   <Btn small kind="ghost" onClick={() => go('match', { challenge: { ch: c, home: true }, mode: 'quick' })}>{t('⚡ Quick')}</Btn>
                 </div>
               )}
+              {(c.results ?? []).slice(0, 5).map((r, i) => (
+                <div key={i} style={{ width: '100%', fontSize: 13, paddingLeft: 42 }}>
+                  ⚽ {t('Your club {hg}–{ag} {club} · played by {manager}', { hg: r.hg, ag: r.ag, club: r.club, manager: r.manager })}
+                </div>
+              ))}
             </div>
           ))}
         </>

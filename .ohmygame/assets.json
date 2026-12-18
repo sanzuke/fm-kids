@@ -11,7 +11,8 @@
     "assets/imported/image-3.png": "74c4e786-8d87-4bdd-b53f-00ea6d374c94",
     "assets/imported/image-4.png": "da4f8968-e8b3-4559-842e-54e81af397ca",
     "assets/imported/image-5.png": "a67e4d46-5d67-4ef1-8c51-ab261f9cacbe",
-    "assets/imported/image-6.png": "005d094f-086e-43df-80b6-ed9e65afa070"
+    "assets/imported/image-6.png": "005d094f-086e-43df-80b6-ed9e65afa070",
+    "assets/imported/image-7.png": "d45b2141-faae-4f69-b2f3-4a33e370de32"
   },
   "origins": {
     "assets/generated/image-e417189c-0e09-4f1c-aba2-bc74122830db.png": "generated",
@@ -20,7 +21,8 @@
     "assets/imported/image-3.png": "uploaded",
     "assets/imported/image-4.png": "uploaded",
     "assets/imported/image-5.png": "uploaded",
-    "assets/imported/image-6.png": "uploaded"
+    "assets/imported/image-6.png": "uploaded",
+    "assets/imported/image-7.png": "uploaded"
   },
   "purposes": {
     "assets/generated/image-e417189c-0e09-4f1c-aba2-bc74122830db.png": "asset",
@@ -29,6 +31,7 @@
     "assets/imported/image-3.png": "reference",
     "assets/imported/image-4.png": "reference",
     "assets/imported/image-5.png": "reference",
-    "assets/imported/image-6.png": "reference"
+    "assets/imported/image-6.png": "reference",
+    "assets/imported/image-7.png": "reference"
   }
 }

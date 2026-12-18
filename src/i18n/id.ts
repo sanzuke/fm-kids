@@ -480,6 +480,7 @@ export const id: Dictionary = {
     'Season {n} · squad strength {s}': 'Musim {n} · kekuatan skuad {s}',
     'players': 'pemain',
     'Take down': 'Tarik',
+    'Your club {hg}–{ag} {club} · played by {manager}': 'Klubmu {hg}–{ag} {club} · dimainkan {manager}',
     '🏠 Watch': '🏠 Tonton',
     '📣 Publish my club': '📣 Umumkan klubku',
     '↻ Refresh': '↻ Segarkan',

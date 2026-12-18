@@ -603,7 +603,27 @@ export function playChallenge(g: GameState, ch: FriendChallenge, home: boolean):
   }
   ensureNumbers(g);
   const label = `⚔️ ${ch.manager} · ${ch.club} (season ${ch.season})`;
-  return newFixture(g, 'friendly', -1, 0, home ? g.userClub : club.id, home ? club.id : g.userClub, -1, label);
+  const f = newFixture(g, 'friendly', -1, 0, home ? g.userClub : club.id, home ? club.id : g.userClub, -1, label);
+  f.challengeCode = ch.code;
+  return f;
+}
+
+/** Compact match report for a finished challenge friendly, ready to be posted to the owner. */
+export function challengeResult(g: GameState, f: Fixture, code: string, guestName: string): {
+  manager: string; club: string; hg: number; ag: number; home: boolean;
+  scorers: { name: string; min: number; side: number }[]; at: number;
+} {
+  const guest = f.home === g.userClub ? f.away : f.home;
+  const home = guest === f.home;
+  return {
+    manager: g.manager,
+    club: guestName,
+    hg: home ? f.hg : f.ag,
+    ag: home ? f.ag : f.hg,
+    home,
+    scorers: (f.scorers ?? []).map((s) => ({ name: s.name, min: s.min, side: (s.side === 0) === home ? 0 : 1 })),
+    at: Date.now(),
+  };
 }
 
 // ---------- Champions Cup: guest clubs from abroad ----------
