@@ -4,7 +4,7 @@ import { Btn, Logo, Modal, OvrBadge, PosBadge, ShirtNo } from './kit';
 import { MatchEngine, type MatchResult, MATCH_SECONDS } from '../game/engine';
 import type { ReactNode } from 'react';
 import { MatchController, type MatchMode } from '../match/controller';
-import { finishUserMatch, matchSetups, playFriendly, playContinental, playChallenge, challengeResult, userFixture, P, type UserMatchOutcome } from '../game/world';
+import { finishUserMatch, matchSetups, playFriendly, playContinental, playWorldCup, playChallenge, challengeResult, userFixture, P, type UserMatchOutcome } from '../game/world';
 import type { FriendChallenge } from '../game/types';
 import { reportChallengeResult } from '../api/challenges';
 import { readable } from '../api/server';
@@ -80,6 +80,7 @@ export function MatchScreen() {
   const stageRef = useRef<HTMLDivElement>(null);
   const [fixture] = useState<Fixture | undefined>(() =>
     params.continental ? playContinental(g) ?? undefined :
+    params.worldcup ? playWorldCup(g) ?? undefined :
     params.challenge ? playChallenge(g, (params.challenge as { ch: FriendChallenge; home: boolean }).ch, (params.challenge as { ch: FriendChallenge; home: boolean }).home) :
     params.friendly ? playFriendly(g, (params.friendly as { opp: number }).opp, (params.friendly as { home: boolean }).home) : userFixture(g));
   const mode = ((params.mode as MatchMode) ?? g.settings.defaultMode) as MatchMode;

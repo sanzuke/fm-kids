@@ -21,7 +21,7 @@ export const ATTR_ICON: Record<Attr, string> = {
 export type FormationId = '4-4-2' | '4-3-3' | '4-2-3-1' | '3-5-2' | '3-4-3';
 export type Mentality = 0 | 1 | 2; // defend, balanced, attack
 export type Style = 'short' | 'long' | 'counter';
-export type Comp = 'league' | 'cup' | 'tournament' | 'friendly' | 'continental';
+export type Comp = 'league' | 'cup' | 'tournament' | 'friendly' | 'continental' | 'worldcup';
 
 /** One finished season, kept on the player for the profile page. */
 export interface CareerSeason {
@@ -112,6 +112,8 @@ export interface Club {
   foreign?: boolean;
   /** the friend-challenge share code this guest club was built from (absent otherwise) */
   challengeCode?: string;
+  /** a World Cup national selection (foreign guest, rebuilt every edition) */
+  worldcupTeam?: boolean;
   /** real-world club (Liverpool, Chelsea…) added because one of its players entered the world; trades but never competes */
   imported?: boolean;
 }
@@ -265,6 +267,15 @@ export interface Challenge {
 }
 
 /** The inter-continental Champions Cup state; qualified by winning the top flight. */
+/** The World Cup: a three-round knockout against national all-star selections. */
+export interface WorldCup {
+  qualified: boolean;
+  failed: boolean;
+  round: number;
+  oppId: number;
+  teamIds: number[];
+}
+
 export interface Continental {
   qualified: boolean;
   failed: boolean;
@@ -390,6 +401,8 @@ export interface GameState {
   challenge?: Challenge | null;
   /** Champions Cup progress (absent on older saves) */
   continental?: Continental | null;
+  /** World Cup progress (absent on older saves) */
+  worldcup?: WorldCup | null;
   /** kit patterns owned in the kit shop */
   kitOwned?: number[];
   wins: number;

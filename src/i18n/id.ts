@@ -693,6 +693,17 @@ export const id: Dictionary = {
     'You are out of the Champions Cup. Win the top flight again to return!': 'Kamu tersingkir dari Piala Juara Benua. Menangkan divisi utama lagi untuk kembali!',
     '🌍 Champions Cup: you qualified as champions! Play it from the Home screen.': '🌍 Piala Juara Benua: kamu lolos sebagai juara! Mainkan dari layar Beranda.',
     '🌍 You will represent the league in the Champions Cup!': '🌍 Kamu akan mewakili liga di Piala Juara Benua!',
+    // World Cup
+    '🏆 World Cup': '🏆 Piala Dunia',
+    'Top two in your division — play the national selections for the World Cup! Round {n}: {opp}.': 'Dua besar divismu — hadapi timnas seleksi demi Piala Dunia! Babak {n}: {opp}.',
+    '🌍 World Cup · Quarter-final': '🌍 Piala Dunia · Perempat final',
+    '🌍 World Cup · Semi-final': '🌍 Piala Dunia · Semifinal',
+    '🌍 World Cup · Final': '🌍 Piala Dunia · Final',
+    '🌍 World Cup: you beat {a} and reach the next round!': '🌍 Piala Dunia: kamu mengalahkan {a} dan lolos ke babak berikutnya!',
+    '🏆 WORLD CHAMPIONS! Your kids lifted the trophy every club dreams about!': '🏆 JUARA DUNIA! Anak-anakmu mengangkat trofi yang diimpikan setiap klub!',
+    'You are out of the World Cup. Finish in the top two in another even season to return!': 'Kamu tersingkir dari Piala Dunia. Finis dua besar lagi di musim genap berikutnya untuk kembali!',
+    '🌍 World Cup: you qualified with a top-two finish! Play it from the Home screen.': '🌍 Piala Dunia: kamu lolos lewat finis dua besar! Mainkan dari layar Beranda.',
+    '🌍 Your top-two finish sends you to the World Cup!': '🌍 Finis dua besarmu mengantarmu ke Piala Dunia!',
     // kit shop
     '👕 Kit Shop': '👕 Toko Kostum',
     'Solid': 'Polos',

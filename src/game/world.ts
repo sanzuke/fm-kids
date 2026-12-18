@@ -1,10 +1,11 @@
-import type { Attr, ChallengePlayer, Club, Fixture, FriendChallenge, GameState, Personality, Player, Pos, SponsorDeal, SponsorObjective, SponsorObjectiveKind, SponsorOffer, SponsorTier, Step, TableRow } from './types';
+import type { Attr, ChallengePlayer, Club, Fixture, FriendChallenge, GameState, Personality, Player, Pos, SponsorDeal, SponsorObjective, SponsorObjectiveKind, SponsorOffer, SponsorTier, Step, TableRow, WorldCup } from './types';
 import { ATTRS, ATTR_LABEL, PERSONALITIES } from './types';
 import { autoLineup, fit, slotsOf, FORMATION_IDS } from './formations';
 import { calcOvr, calcSalary, calcValue, calcValue as _cv, clamp, createWorld, divName, ICONS, makePlayer, mulberry, PALETTE, ri, SQUAD_SHAPE } from './data';
 import type { Challenge, FormationId } from './types';
 import type { WorldInit } from './data';
 import { tv } from './tuning';
+import { NATIONS } from './nations';
 import { simulate, type MatchResult, type Setup } from './engine';
 
 export const MAX_SQUAD = 24;
@@ -114,7 +115,7 @@ export function newGame(inp: NewClubInput, build?: (seed: number) => WorldInit, 
     fixtures: [], nextFixtureId: 1, steps: [], tables: [[], [], []],
     cup: { teams: [], round: 0, winner: null }, tourn: { teams: [], round: 0, winner: null },
     balance, facilities: { training: 1, stadium: 1, youth: 1 }, txns: [], balanceHistory: [balance],
-    rival: -1, challenge: null, continental: null, kitOwned: [0], legends: [],
+    rival: -1, challenge: null, continental: null, worldcup: null, kitOwned: [0], legends: [],
     news: [], newsId: 1, offers: [], offerId: 1, trophies: [], achievements: {}, history: [],
     cards: [], friendlies: [],
     settings: { sound: true, music: true, volume: 0.6, defaultMode: 'watch' },
@@ -477,6 +478,10 @@ export function finishUserMatch(g: GameState, f: Fixture, res: MatchResult): Use
     continentalOutcome(g, f);
     return { outcome, lines, reward };
   }
+  if (f.comp === 'worldcup') {
+    worldCupOutcome(g, f);
+    return { outcome, lines, reward };
+  }
   if (f.comp !== 'friendly') {
     g.gf += mine;
     g.ga += theirs;
@@ -532,7 +537,7 @@ export const isDerby = (g: GameState, f: Pick<Fixture, 'home' | 'away'>) =>
 /** Evaluate the week's chairman challenge after a played match. */
 function checkChallenge(g: GameState, f: Fixture, res: MatchResult) {
   const c = g.challenge;
-  if (!c || c.done || f.comp === 'friendly' || f.comp === 'continental') return;
+  if (!c || c.done || f.comp === 'friendly' || f.comp === 'continental' || f.comp === 'worldcup') return;
   const me = f.home === g.userClub;
   const mine = me ? f.hg : f.ag;
   const theirs = me ? f.ag : f.hg;
@@ -720,6 +725,90 @@ const mineAvgOvr = (g: GameState) => {
   const xi = g.tactics.lineup.map((id) => P(g, id)).filter(Boolean);
   return xi.reduce((s, p) => s + p.ovr, 0) / (xi.length || 1);
 };
+
+// ---------- World Cup: national all-star selections every second season ----------
+const WC_LABELS = ['Quarter-final', 'Semi-final', 'Final'];
+
+/** Build (or refresh to the new level) the three national selections for this World Cup. */
+function buildWorldCup(g: GameState) {
+  const wc = g.worldcup!;
+  const base = Math.round(mineAvgOvr(g));
+  const r = mulberry(g.seed + g.season * 13 + 71);
+  const used = new Set(g.players.map((p) => p.name));
+  const big = NATIONS.filter((n) => n.weight >= 2);
+  const picks: string[] = [];
+  while (picks.length < 3 && picks.length < big.length) {
+    const n = big[Math.floor(r() * big.length)].code;
+    if (!picks.includes(n)) picks.push(n);
+  }
+  const teams = g.clubs.filter((c) => c.foreign && !c.imported && c.worldcupTeam);
+  if (teams.length === 3) {
+    teams.forEach((c, i) => {
+      const sq = g.players.filter((p) => p.clubId === c.id);
+      const lift = base + [1, 5, 9][i] - Math.round(sq.reduce((a, p) => a + p.ovr, 0) / Math.max(1, sq.length));
+      for (const p of sq) {
+        p.ovr = clamp(p.ovr + lift, 30, 96);
+        p.pot = Math.max(p.pot, p.ovr);
+        p.value = calcValue(p.ovr, p.pot, p.age);
+      }
+    });
+    wc.teamIds = teams.map((c) => c.id);
+    return;
+  }
+  for (let i = 0; i < 3; i++) {
+    const nat = NATIONS.find((n) => n.code === picks[i]) ?? NATIONS[i % NATIONS.length];
+    const id = g.clubs.length;
+    const [c1, c2] = [nat.bands[0], nat.bands[nat.bands.length - 1]];
+    const club: Club = { id, name: `${nat.name} Stars`, icon: (i * 5 + 2) % ICONS.length, color: c1, color2: c2, awayColor: c2, awayColor2: c1, div: 3, rep: 72 + i * 8, stadium: 3, formation: FORMATION_IDS[(i * 2 + 1) % 5] as FormationId, isUser: false, foreign: true, worldcupTeam: true };
+    g.clubs.push(club);
+    const ovr = base + [1, 5, 9][i];
+    for (const pos of SQUAD_SHAPE) {
+      const np = makePlayer(r, g.players.length, pos as Pos, ovr + ri(r, -3, 3), 19, 28, id, used);
+      np.pot = clamp(np.ovr + ri(r, 1, 5), np.ovr, 96);
+      np.value = calcValue(np.ovr, np.pot, np.age);
+      np.salary = calcSalary(np.value);
+      g.players.push(np);
+    }
+    wc.teamIds.push(id);
+  }
+  ensureNumbers(g);
+}
+
+/** Create the next World Cup fixture, played like a friendly (it does not advance the week). */
+export function playWorldCup(g: GameState): Fixture | null {
+  const wc = g.worldcup;
+  if (!wc || !wc.qualified || wc.failed) return null;
+  if (!wc.teamIds.length) buildWorldCup(g); // safety: the selections always exist before a round
+  wc.oppId = wc.teamIds[wc.round];
+  const f = newFixture(g, 'worldcup', -2, wc.round, g.userClub, wc.oppId, -1, `🌍 World Cup · ${WC_LABELS[wc.round]}`);
+  return f;
+}
+
+/** Win or lose a World Cup round. */
+export function worldCupOutcome(g: GameState, f: Fixture) {
+  const wc = g.worldcup!;
+  const mine = f.home === g.userClub ? f.hg : f.ag;
+  const theirs = f.home === g.userClub ? f.ag : f.hg;
+  const won = mine > theirs || (f.pens ? (f.home === g.userClub ? f.pens[0] > f.pens[1] : f.pens[1] > f.pens[0]) : mine > theirs);
+  if (won) {
+    wc.round++;
+    addMoney(g, 900, 'World Cup round bonus');
+    pushNews(g, 'win', `🌍 World Cup: you beat {a} and reach the next round!`.replace('{a}', g.clubs[f.home === g.userClub ? f.away : f.home].name));
+    if (wc.round >= 3) {
+      wc.qualified = false;
+      wc.round = 0;
+      g.trophies.push({ season: g.season, name: '🏆 World Cup', icon: '🏆' });
+      addMoney(g, 8000, 'World Cup champion prize');
+      userClub(g).rep = clamp(userClub(g).rep + 12, 1, 100);
+      pushNews(g, 'trophy', '🏆 WORLD CHAMPIONS! Your kids lifted the trophy every club dreams about!');
+    }
+  } else {
+    wc.qualified = false;
+    wc.failed = true;
+    pushNews(g, 'info', 'You are out of the World Cup. Finish in the top two in another even season to return!');
+  }
+  checkAchievements(g);
+}
 
 /** Create the next Champions Cup fixture, played like a friendly (it does not advance the week). */
 export function playContinental(g: GameState): Fixture | null {
@@ -1325,6 +1414,7 @@ export function ensureExtras(g: GameState) {
   }
   g.kitOwned ??= [0];
   g.continental ??= null;
+  g.worldcup ??= null;
   g.challenge ??= null;
   g.legends ??= [];
   ensureMoods(g);
@@ -1632,6 +1722,13 @@ export function endSeason(g: GameState) {
       lines.push('🌍 You will represent the league in the Champions Cup!');
       pushNews(g, 'info', '🌍 Champions Cup: you qualified as champions! Play it from the Home screen.');
     }
+  }
+  // World Cup: finish in the top two of your division in an even season to qualify
+  if (g.season % 2 === 0 && pos <= 2 && !g.worldcup?.qualified) {
+    g.worldcup = { qualified: true, failed: false, round: 0, oppId: -1, teamIds: [] };
+    buildWorldCup(g);
+    lines.push('🌍 Your top-two finish sends you to the World Cup!');
+    pushNews(g, 'info', '🌍 World Cup: you qualified with a top-two finish! Play it from the Home screen.');
   }
   // promotion & relegation for everybody
   const moves: [number, number][] = [];

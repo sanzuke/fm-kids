@@ -39,7 +39,7 @@ Rencana fitur lanjutan hasil diskusi (tertulis agar tidak hilang). Dokumen desai
 ### 6. Konten & replayability
 - [x] Skenario/Challenge mode: tombol **🎮 Challenge mode** di Menu utama membuka tiga karier alternatif — 💸 Klub Bangkrut (200 koin, bintang pergi, skuad tua), 🪂 Misi Penyelamatan (divisi Bronze, reputasi 1, klub terlemah naik menggantikan tempatmu), 🏆 Piala Musim Pertama (hadiah 5000 koin saat Kids Cup dimenangkan di musim pertama). Dunia diubah sebelum jadwal digambar (`applyScenario` di dalam `newGame`), status skenario tersimpan di `GameState.scenario`. Teruji: `scripts/scenario-check.ts`
 - [x] Penanda ⚔️: hasil challenge kini bertanda di daftar laga persahabatan dengan label manajer lawan
-- [ ] Kids World Cup: turnamen antar-negara memakai `nations.ts` sebagai puncak progresi
+- [x] Kids World Cup: finis dua besar divismu di musim genap meloloskan klubmu ke Piala Dunia — tiga ronde gugur (perempat final, semifinal, final) melawan tiga timnas seleksi yang dibangun dari `nations.ts` (bendera sebagai warna klub, kekuatan disesuaikan levelmu, tim tamu asing tak masuk tabel liga). Menang semuanya = trofi 🏆 World Cup + 8000 koin + reputasi; tersingkir bisa kembali di musim genap berikutnya. Dimainkan dari Home seperti Champions Cup. Teruji: `scripts/worldcup-check.ts`
 - [ ] Level manajer: XP manajer membuka taktik lanjutan, slot pelatih, badge
 
 ### 7. Audio & presentasi

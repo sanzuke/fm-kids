@@ -132,6 +132,13 @@ export function Dashboard() {
             <Btn kind="green" onClick={() => go('match', { mode: 'watch', continental: true })}>{t('▶ Play round {n}', { n: g.continental.round + 1 })}</Btn>
           </div>
         )}
+        {g.worldcup?.qualified && (
+          <div className="card" style={{ background: 'linear-gradient(120deg,#ffe9c7,#ffffff)' }}>
+            <h2>{t('🏆 World Cup')}</h2>
+            <p style={{ margin: '6px 0 10px' }}>{t('Top two in your division — play the national selections for the World Cup! Round {n}: {opp}.', { n: g.worldcup.round + 1, opp: g.clubs[g.worldcup.teamIds[g.worldcup.round]]?.name ?? '' })}</p>
+            <Btn kind="green" onClick={() => go('match', { mode: 'watch', worldcup: true })}>{t('▶ Play round {n}', { n: g.worldcup.round + 1 })}</Btn>
+          </div>
+        )}
         <div className="card">
           <h2>{t('📰 Club news')}</h2>
           {g.news.slice(0, 6).map((n) => <div key={n.id} className="news"><span>{n.kind === 'in' ? '✅' : n.kind === 'out' ? '👋' : n.kind === 'trophy' ? '🏆' : n.kind === 'win' ? '🎉' : n.kind === 'loan' ? '🔁' : '📣'}</span><span>{tx(n.text)}</span></div>)}
