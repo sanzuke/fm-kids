@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\ChallengeController;
 use App\Http\Controllers\Api\GameSaveController;
 use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\PlayerController;
@@ -40,6 +41,12 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     Route::delete('game-saves/{gameSave}', [GameSaveController::class, 'destroy'])->middleware('can:view,gameSave');
+
+    // challenge a friend: one published club per manager, played as a guest friendly
+    Route::get('challenges', [ChallengeController::class, 'index']);
+    Route::post('challenges', [ChallengeController::class, 'store']);
+    Route::get('challenges/{challenge}', [ChallengeController::class, 'show']);
+    Route::delete('challenges/{challenge}', [ChallengeController::class, 'destroy']);
 
     Route::post('transfer-offers/{offer}/accept', [TransferOfferController::class, 'accept']);
     Route::post('transfer-offers/{offer}/reject', [TransferOfferController::class, 'reject']);

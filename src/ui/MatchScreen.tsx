@@ -4,7 +4,8 @@ import { Btn, Logo, Modal, OvrBadge, PosBadge, ShirtNo } from './kit';
 import { MatchEngine, type MatchResult, MATCH_SECONDS } from '../game/engine';
 import type { ReactNode } from 'react';
 import { MatchController, type MatchMode } from '../match/controller';
-import { finishUserMatch, matchSetups, playFriendly, playContinental, userFixture, P, type UserMatchOutcome } from '../game/world';
+import { finishUserMatch, matchSetups, playFriendly, playContinental, playChallenge, userFixture, P, type UserMatchOutcome } from '../game/world';
+import type { FriendChallenge } from '../game/types';
 import type { Fixture } from '../game/types';
 import { matchAmbience, sfx } from '../audio';
 import { FullscreenButton } from './Fullscreen';
@@ -76,7 +77,9 @@ export function MatchScreen() {
   const { params, go, commit, say } = useStore();
   const stageRef = useRef<HTMLDivElement>(null);
   const [fixture] = useState<Fixture | undefined>(() =>
-    params.continental ? playContinental(g) ?? undefined : params.friendly ? playFriendly(g, (params.friendly as { opp: number }).opp, (params.friendly as { home: boolean }).home) : userFixture(g));
+    params.continental ? playContinental(g) ?? undefined :
+    params.challenge ? playChallenge(g, (params.challenge as { ch: FriendChallenge; home: boolean }).ch, (params.challenge as { ch: FriendChallenge; home: boolean }).home) :
+    params.friendly ? playFriendly(g, (params.friendly as { opp: number }).opp, (params.friendly as { home: boolean }).home) : userFixture(g));
   const mode = ((params.mode as MatchMode) ?? g.settings.defaultMode) as MatchMode;
   const ctl = useMemo(() => {
     if (!fixture) return null;

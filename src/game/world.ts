@@ -1,4 +1,4 @@
-import type { Attr, Club, Fixture, GameState, Player, Pos, SponsorDeal, SponsorObjective, SponsorObjectiveKind, SponsorOffer, SponsorTier, Step, TableRow } from './types';
+import type { Attr, ChallengePlayer, Club, Fixture, FriendChallenge, GameState, Player, Pos, SponsorDeal, SponsorObjective, SponsorObjectiveKind, SponsorOffer, SponsorTier, Step, TableRow } from './types';
 import { ATTRS, ATTR_LABEL } from './types';
 import { autoLineup, fit, slotsOf, FORMATION_IDS } from './formations';
 import { calcOvr, calcSalary, calcValue, calcValue as _cv, clamp, createWorld, divName, ICONS, makePlayer, mulberry, PALETTE, ri, SQUAD_SHAPE } from './data';
@@ -73,7 +73,7 @@ export function newGame(inp: NewClubInput, build?: (seed: number) => WorldInit):
     fixtures: [], nextFixtureId: 1, steps: [], tables: [[], [], []],
     cup: { teams: [], round: 0, winner: null }, tourn: { teams: [], round: 0, winner: null },
     balance, facilities: { training: 1, stadium: 1, youth: 1 }, txns: [], balanceHistory: [balance],
-    rival: -1, challenge: null, continental: null, kitOwned: [0],
+    rival: -1, challenge: null, continental: null, kitOwned: [0], legends: [],
     news: [], newsId: 1, offers: [], offerId: 1, trophies: [], achievements: {}, history: [],
     cards: [], friendlies: [],
     settings: { sound: true, music: true, volume: 0.6, defaultMode: 'watch' },
@@ -539,6 +539,72 @@ export function ensureRealClub(g: GameState, name: string): number {
 
 /** True for a club from abroad: a Champions Cup guest or a real-world club. */
 export const isForeignClub = (g: GameState, clubId: number) => !!g.clubs[clubId]?.foreign;
+
+// ---------- Challenge a Friend: another manager's club as a one-off friendly ----------
+/** How many players a published challenge carries (a full team plus a bench). */
+const CHALLENGE_SQUAD = 16;
+
+/** A compact snapshot of the manager's club, ready to be published to the server. */
+export function buildChallengeSnapshot(g: GameState): Omit<FriendChallenge, 'code' | 'mine'> {
+  const club = userClub(g);
+  const sq = userSquad(g).slice().sort((a, b) => b.ovr - a.ovr).slice(0, CHALLENGE_SQUAD);
+  const keep = (p: Player): ChallengePlayer => ({
+    name: p.name, pos: p.pos, ovr: p.ovr, pot: p.pot, age: p.age,
+    speed: p.speed, shooting: p.shooting, passing: p.passing, dribbling: p.dribbling, defending: p.defending, stamina: p.stamina,
+    skin: p.skin, hair: p.hair, hairStyle: p.hairStyle, num: shirtOf(p),
+  });
+  const best11 = sq.slice(0, 11);
+  return {
+    manager: g.manager,
+    club: club.name,
+    icon: club.icon,
+    color: club.color,
+    color2: club.color2,
+    season: g.season,
+    formation: g.tactics.formation,
+    mentality: g.tactics.mentality,
+    style: g.tactics.style,
+    strength: Math.round(best11.reduce((s, p) => s + p.ovr, 0) / (best11.length || 1)),
+    players: sq.map(keep),
+  };
+}
+
+/**
+ * Play one friendly against a friend challenge. The challenger arrives as a foreign guest
+ * club built from their snapshot — it never joins the league tables, the cup or AI transfers,
+ * and the match itself is a friendly: no week passes, no bans, no injuries.
+ */
+export function playChallenge(g: GameState, ch: FriendChallenge, home: boolean): Fixture {
+  let club = g.clubs.find((c) => c.foreign && c.challengeCode === ch.code);
+  if (!club) {
+    club = {
+      id: g.clubs.length, name: ch.club, icon: ch.icon, color: ch.color, color2: ch.color2,
+      awayColor: ch.color2, awayColor2: ch.color, div: 3, rep: clamp(ch.strength, 1, 100), stadium: 3,
+      formation: ch.formation, isUser: false, foreign: true, challengeCode: ch.code,
+    };
+    g.clubs.push(club);
+  }
+  // fresh snapshot every visit: the friend's latest squad replaces the old guests,
+  // who are removed outright — they are visitors, not part of this world's history
+  const goneIds = new Set(squadOf(g, club.id).map((p) => p.id));
+  g.players = g.players.filter((p) => !goneIds.has(p.id));
+  const used = new Set(g.players.map((p) => p.name));
+  let nextId = g.players.reduce((m, p) => Math.max(m, p.id), -1) + 1;
+  for (const c of ch.players) {
+    const np: Player = {
+      id: nextId++, name: c.name, pos: c.pos, ovr: c.ovr, pot: c.pot, age: c.age,
+      speed: c.speed, shooting: c.shooting, passing: c.passing, dribbling: c.dribbling, defending: c.defending, stamina: c.stamina,
+      value: calcValue(c.ovr, c.pot, c.age), salary: calcSalary(calcValue(c.ovr, c.pot, c.age)), clubId: club.id,
+      skin: c.skin, hair: c.hair, hairStyle: c.hairStyle, goals: 0, assists: 0, apps: 0, ratingSum: 0,
+      training: null, trainProgress: 0, ovrHistory: [c.ovr], seasonGoals: 0, seasonAssists: 0, seasonApps: 0, seasonRating: 0,
+    };
+    if (c.num !== undefined) { np.num = c.num; np.numClub = club.id; }
+    g.players.push(np);
+  }
+  ensureNumbers(g);
+  const label = `⚔️ ${ch.manager} · ${ch.club} (season ${ch.season})`;
+  return newFixture(g, 'friendly', -1, 0, home ? g.userClub : club.id, home ? club.id : g.userClub, -1, label);
+}
 
 // ---------- Champions Cup: guest clubs from abroad ----------
 const FOREIGN_BASE_ID = 1000; // foreign guest clubs get high club ids
@@ -1189,6 +1255,7 @@ export function ensureExtras(g: GameState) {
   g.kitOwned ??= [0];
   g.continental ??= null;
   g.challenge ??= null;
+  g.legends ??= [];
   ensureSponsors(g);
 }
 
@@ -1343,6 +1410,37 @@ export function checkAchievements(g: GameState) {
 }
 
 // ---------- season end ----------
+/** Honour a retiring player of the manager's club in the Trophy Room. */
+function recordLegend(g: GameState, p: Player, clubName: string) {
+  const career = (p.career ?? []).filter((c) => c.club === clubName);
+  const sum = (key: 'apps' | 'goals' | 'assists') => career.reduce((s, c) => s + c[key], 0);
+  g.legends ??= [];
+  g.legends.push({
+    name: p.name,
+    pos: p.pos,
+    seasons: career.length || 1,
+    apps: career.length ? sum('apps') : p.apps,
+    goals: career.length ? sum('goals') : p.goals,
+    assists: career.length ? sum('assists') : p.assists,
+    peak: Math.max(p.ovr, ...p.ovrHistory, 0),
+    season: g.season,
+  });
+  pushNews(g, 'trophy', `${p.name} hangs up their boots after ${career.length || 1} season${career.length === 1 ? '' : 's'} at ${clubName}. A true club legend!`);
+  if (g.legends.length > 30) g.legends.shift();
+}
+
+/** The academy may take one extra kid the season a legend retires: their heir. */
+function legendRegen(g: GameState, r: () => number, used: Set<string>, legend: { name: string; peak: number }) {
+  const lvl = g.facilities.youth;
+  if (ACADEMY_MAX - academyOf(g).length <= 0) return;
+  const pos = SQUAD_SHAPE[ri(r, 0, SQUAD_SHAPE.length - 1)];
+  const np = makePlayer(r, g.players.length, pos, 30 + lvl * 4 + ri(r, 0, 4), 14, 16, ACADEMY, used);
+  np.pot = clamp(Math.round(legend.peak - 8 + lvl * 2 + ri(r, -2, 2)), np.ovr + 16, 96);
+  np.value = calcValue(np.ovr, np.pot, np.age);
+  np.salary = calcSalary(np.value);
+  g.players.push(np);
+  pushNews(g, 'in', `Youth academy: ${np.name} (${np.pos}, pot ${np.pot}) joins as the heir of ${legend.name}.`);
+}
 /** Keep every player's finished season before development resets the counters. */
 function recordSeasonStats(g: GameState) {
   for (const p of g.players) {
@@ -1387,7 +1485,8 @@ function developPlayer(p: Player, youthBoost: number) {
   p.injury = 0;
 }
 
-function endSeason(g: GameState) {
+/** Exported for tests and tuning tools; normal play reaches it through `step`. */
+export function endSeason(g: GameState) {
   const me = g.userClub;
   const club = userClub(g);
   const oldDiv = club.div;
@@ -1471,8 +1570,9 @@ function endSeason(g: GameState) {
       const np = makePlayer(r, p.id, pos, clamp(p.ovr - 6, 30, 70), 16, 19, p.clubId, used);
       Object.assign(p, np);
     } else if (p.age >= 36 && p.clubId === me) {
+      recordLegend(g, p, club.name);
+      legendRegen(g, r, used, { name: p.name, peak: Math.max(p.ovr, ...p.ovrHistory, 0) });
       p.clubId = -1;
-      pushNews(g, 'out', `${p.name} retired from ${club.name}. Thank you for everything!`);
     }
   }
   // contracts: CPU clubs renew quietly; the user's expiring players leave, but never below the squad minimum

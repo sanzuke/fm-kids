@@ -13,6 +13,25 @@
       },
       "title": "Main Design",
       "description": "Game design and asset list"
+    },
+    {
+      "id": "doc-roadmap",
+      "type": "document",
+      "data": {
+        "documentId": "development-roadmap"
+      },
+      "title": "Roadmap Pengembangan",
+      "description": "Planned features with working checklists; two chosen priorities plus a backlog. Full plan lives in the document."
+    },
+    {
+      "id": "text-priorities",
+      "type": "text",
+      "data": {
+        "instruction": "Ringkas dua prioritas roadmap terpilih menjadi catatan pendek; perbarui saat daftar prioritas di dokumen Roadmap Pengembangan berubah.",
+        "text": "Prioritas terpilih\n1. Challenge a Friend — tantang squad & taktik save pemain lain lewat backend, satu pertandingan dengan engine biasa; aman tanpa backend.\n2. Pensiun, regen & legenda klub — pensiun di akhir musim, akademi melahirkan regen, daftar legenda dari player.career di Trophy Room.\n\nChecklist lengkap: dokumen Roadmap Pengembangan."
+      },
+      "title": "Prioritas terpilih",
+      "description": "At-a-glance summary of the two roadmap priorities chosen in discussion"
     }
   ],
   "edges": [],

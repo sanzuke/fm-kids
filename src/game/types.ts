@@ -106,6 +106,8 @@ export interface Club {
   kitPattern?: number;
   /** guest club from abroad: never plays in the league tables */
   foreign?: boolean;
+  /** the friend-challenge share code this guest club was built from (absent otherwise) */
+  challengeCode?: string;
   /** real-world club (Liverpool, Chelsea…) added because one of its players entered the world; trades but never competes */
   imported?: boolean;
 }
@@ -158,6 +160,60 @@ export interface SponsorOffer {
   winBonus: number;
   weeks: number;
   objective: SponsorObjective;
+}
+
+/** One compact player inside a friend challenge: the minimum a match needs. */
+export interface ChallengePlayer {
+  name: string;
+  pos: Pos;
+  ovr: number;
+  pot: number;
+  age: number;
+  speed: number;
+  shooting: number;
+  passing: number;
+  dribbling: number;
+  defending: number;
+  stamina: number;
+  skin: number;
+  hair: number;
+  hairStyle: number;
+  num?: number;
+}
+
+/** A published friend challenge: another manager's club, ready to be played. */
+export interface FriendChallenge {
+  /** the server's share code */
+  code: string;
+  manager: string;
+  club: string;
+  icon: number;
+  color: string;
+  color2: string;
+  season: number;
+  formation: FormationId;
+  mentality: Mentality;
+  style: Style;
+  /** average overall of the squad's best eleven */
+  strength: number;
+  players: ChallengePlayer[];
+  /** true when this challenge belongs to the signed-in manager */
+  mine?: boolean;
+}
+
+/** A retired player honoured in the Trophy Room as a club legend. */
+export interface Legend {
+  name: string;
+  pos: Pos;
+  /** finished seasons played for the manager's club */
+  seasons: number;
+  apps: number;
+  goals: number;
+  assists: number;
+  /** best overall rating reached while at the club */
+  peak: number;
+  /** season of retirement */
+  season: number;
 }
 
 /** One chairman challenge for the current week. */
@@ -314,6 +370,8 @@ export interface GameState {
   sponsorOfferId?: number;
   /** the season whose real-player catalogue this world carries (absent until the first sync) */
   catalogue?: { season: number; syncedAt: number; players: number };
+  /** retired players honoured in the Trophy Room (absent on older saves) */
+  legends?: Legend[];
 }
 
 export interface SeasonSummary {

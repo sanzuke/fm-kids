@@ -204,6 +204,35 @@ Completed moves, newest first. Query: `type` (`transfer`, `loan`, `free_agent`, 
 `club_id`, `game_player_id`. Item: `id, type, fee, wage, season, date, player {id, name, origin},
 from_club | null, to_club, offer_id`.
 
+## Challenge a Friend
+
+One published club snapshot per manager. Another manager's client builds a guest club from
+the snapshot and plays a one-off friendly against it; the challenger's save is never touched.
+
+### GET `/challenges`
+
+Every published challenge, newest first (max 100). Requires a token; `mine` marks the
+signed-in manager's own. Item: `code, manager, club, icon, color, color2, season,
+formation, mentality, style, strength, players[] , mine`.
+
+### POST `/challenges`
+
+Publishes (or replaces — one challenge per manager, the code is regenerated) the signed-in
+user's club snapshot. Body: `manager, club, icon, color, color2, season, formation
+(4-4-2|4-3-3|4-2-3-1|3-5-2|3-4-3), mentality (0–2), style (short|long|counter), strength,
+players` — 11–20 compact players: `name, pos, ovr, pot, age, speed, shooting, passing,
+dribbling, defending, stamina, skin, hair, hairStyle, num?`. Stored in the `squad` column.
+
+→ 201 with the challenge.
+
+### GET `/challenges/{code}`
+
+One challenge by its share code.
+
+### DELETE `/challenges/{code}`
+
+Takes the signed-in manager's own challenge down. 403 for somebody else's.
+
 ## Game rule codes
 
 | Code | Status | Meaning |

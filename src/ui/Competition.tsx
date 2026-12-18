@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useG, useStore } from '../store';
 import { Avatar, Btn, Logo, OvrBadge, PageTitle, PosBadge, Tabs } from './kit';
-import { clubOf, isDerby, sortTable, topPlayers, userClub, userFixtures } from '../game/world';
+import { buildChallengeSnapshot, clubOf, isDerby, sortTable, topPlayers, userClub, userFixtures } from '../game/world';
 import { divName } from '../game/data';
-import type { Fixture, GameState } from '../game/types';
+import type { Fixture, FriendChallenge, GameState } from '../game/types';
 import { t, tx } from '../i18n';
+import { checkServer, readable, useServer } from '../api/server';
+import { listChallenges, publishChallenge, unpublishChallenge } from '../api/challenges';
 
 type Tab = 'table' | 'scorers' | 'assists' | 'best' | 'cup' | 'tourn';
 
@@ -131,6 +133,97 @@ export function Schedule() {
           </div>
           {g.friendlies.slice(0, 4).map((f) => <div key={f.id} className="news"><span>🤝</span><span>{clubOf(g, f.home)!.name} {f.hg}–{f.ag} {clubOf(g, f.away)!.name}</span></div>)}
         </div>
+        <FriendChallenges />
+      </div>
+    </div>
+  );
+}
+
+/** One friendly against another manager's published club — the challenger never touches your save. */
+function FriendChallenges() {
+  const g = useG();
+  const { go, say } = useStore();
+  const token = useServer((s) => s.token);
+  const [state, setState] = useState<'loading' | 'ready' | 'offline' | 'signin' | 'error'>(token ? 'loading' : 'signin');
+  const [list, setList] = useState<FriendChallenge[]>([]);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const refresh = async () => {
+    setBusy(true);
+    try {
+      if (!(await checkServer())) { setState('offline'); return; }
+      if (!useServer.getState().token) { setState('signin'); return; }
+      setList(await listChallenges());
+      setErr(null);
+      setState('ready');
+    } catch (e) {
+      setErr(readable(e));
+      setState('error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => { void refresh(); }, []);
+  const publish = async () => {
+    setBusy(true);
+    try {
+      const ch = await publishChallenge(buildChallengeSnapshot(g));
+      say(t('Your club is now challengeable! Other managers can play against it.'));
+      setList(await listChallenges());
+      setErr(null);
+      setState('ready');
+      void ch;
+    } catch (e) {
+      say(readable(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const unpublish = async (code: string) => {
+    setBusy(true);
+    try {
+      await unpublishChallenge(code);
+      setList(await listChallenges());
+      say(t('Challenge taken down.'));
+    } catch (e) {
+      say(readable(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="card">
+      <h2>{t('⚔️ Challenge a Friend')}</h2>
+      <p className="hint">{t('Play a friendly against another manager’s club. Their squad and tactics arrive as they published them; your save stays untouched.')}</p>
+      {state === 'loading' && <p className="muted">{t('Loading challenges…')}</p>}
+      {state === 'offline' && <p className="muted">{t('The game server is offline right now — challenges need it. Everything else keeps working.')}</p>}
+      {state === 'signin' && <p className="muted">{t('Sign in from the Menu (☁️) to publish your club and play friends.')}</p>}
+      {state === 'error' && <p className="muted">{err}</p>}
+      {state === 'ready' && (
+        <>
+          {list.filter((c) => !c.mine).length === 0 && <p className="muted">{t('No challenges published yet. Be the first!')}</p>}
+          {list.map((c) => (
+            <div key={c.code} className="news" style={{ alignItems: 'center' }}>
+              <Logo icon={c.icon} color={c.color} color2={c.color2} size={26} />
+              <span className="grow"><b>{c.club}</b> <span className="muted">· {c.manager}</span>
+                <div className="hint">{t('Season {n} · squad strength {s}', { n: c.season, s: c.strength })} · {c.players.length} {t('players')}</div>
+              </span>
+              {c.mine ? (
+                <Btn small disabled={busy} onClick={() => void unpublish(c.code)}>{t('Take down')}</Btn>
+              ) : (
+                <>
+                  <Btn small kind="green" onClick={() => go('match', { challenge: { ch: c, home: true }, mode: 'watch' })}>{t('🏠 Watch')}</Btn>
+                  <Btn small onClick={() => go('match', { challenge: { ch: c, home: false }, mode: 'watch' })}>{t('✈️ Away')}</Btn>
+                  <Btn small kind="ghost" onClick={() => go('match', { challenge: { ch: c, home: true }, mode: 'quick' })}>{t('⚡ Quick')}</Btn>
+                </>
+              )}
+            </div>
+          ))}
+        </>
+      )}
+      <div className="row" style={{ marginTop: 8 }}>
+        <Btn kind="blue" disabled={busy || state === 'offline'} onClick={() => void publish()}>{t('📣 Publish my club')}</Btn>
+        <Btn kind="ghost" disabled={busy} onClick={() => void refresh()}>{t('↻ Refresh')}</Btn>
       </div>
     </div>
   );

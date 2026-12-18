@@ -270,7 +270,8 @@ export async function checkServer(): Promise<boolean> {
   }
 }
 
-async function request<T>(
+/** One JSON call to the backend. Exported so optional features (challenge a friend…) reuse the same plumbing. */
+export async function request<T>(
   path: string,
   opts: { method?: string; body?: unknown; url?: string; token?: string | null } = {},
 ): Promise<T> {

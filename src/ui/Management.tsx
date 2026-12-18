@@ -176,6 +176,19 @@ export function Trophies() {
           })}
         </div>
         <div className="card" style={{ gridColumn: '1 / -1' }}>
+          <h2>{t('🏅 Club legends')}</h2>
+          {(g.legends ?? []).length === 0 && <p className="muted">{t('When a veteran of your club retires, their story is honoured here.')}</p>}
+          {(g.legends ?? []).slice().reverse().map((l, i) => (
+            <div key={i} className="news">
+              <span style={{ fontSize: 24 }}>🏅</span>
+              <span className="grow"><b>{l.name}</b> <span className="tag">{l.pos}</span>
+                <div className="hint">{t('{n} seasons · {apps} apps · {goals} goals · {assists} assists · peak {peak}', { n: l.seasons, apps: l.apps, goals: l.goals, assists: l.assists, peak: l.peak })}</div>
+              </span>
+              <span className="tag">{t('Retired season {n}', { n: l.season })}</span>
+            </div>
+          ))}
+        </div>
+        <div className="card" style={{ gridColumn: '1 / -1' }}>
           <h2>{t('🃏 Player cards ({n})', { n: owned.length })}</h2>
           <div className="row" style={{ marginBottom: 8 }}>{(['diamond', 'gold', 'silver', 'bronze'] as const).map((r) => <span key={r} className={`chip r-${r}`}>{t(r)}: {counts[r]}</span>)}</div>
           <p className="hint">{t('Every player who ever joined your club becomes a collectible card. No packs, no gambling — just earn them by playing!')}</p>
