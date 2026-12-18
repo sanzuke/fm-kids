@@ -148,8 +148,8 @@ function FriendChallenges() {
   const [list, setList] = useState<FriendChallenge[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const refresh = async () => {
-    setBusy(true);
+  const refresh = async (silent = false) => {
+    if (!silent) setBusy(true);
     try {
       if (!(await checkServer())) { setState('offline'); return; }
       if (!useServer.getState().token) { setState('signin'); return; }
@@ -157,13 +157,19 @@ function FriendChallenges() {
       setErr(null);
       setState('ready');
     } catch (e) {
-      setErr(readable(e));
-      setState('error');
+      if (!silent) { setErr(readable(e)); setState('error'); }
     } finally {
-      setBusy(false);
+      if (!silent) setBusy(false);
     }
   };
   useEffect(() => { void refresh(); }, []);
+  // new reports and challenges appear on their own while the card is on screen
+  useEffect(() => {
+    if (state !== 'ready') return;
+    const timer = setInterval(() => { void refresh(true); }, 20000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
   const publish = async () => {
     setBusy(true);
     try {
