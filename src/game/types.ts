@@ -162,6 +162,9 @@ export interface SponsorOffer {
   objective: SponsorObjective;
 }
 
+/** The alternate careers a manager can start from the menu. */
+export type ScenarioId = 'broke' | 'rescue' | 'cuprun';
+
 /** A finished friendly played against a published club, reported back to its owner. */
 export interface ChallengeResult {
   /** the manager who played the match */
@@ -390,6 +393,8 @@ export interface GameState {
   catalogue?: { season: number; syncedAt: number; players: number };
   /** retired players honoured in the Trophy Room (absent on older saves) */
   legends?: Legend[];
+  /** the challenge-mode scenario this career started with (absent on normal careers) */
+  scenario?: { id: ScenarioId; season: number };
 }
 
 export interface SeasonSummary {

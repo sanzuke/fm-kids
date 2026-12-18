@@ -131,7 +131,7 @@ export function Schedule() {
             <Btn kind="ghost" onClick={() => go('match', { friendly: { opp, home }, mode: 'quick' })}>{t('⚡ Quick')}</Btn>
             <Btn kind="blue" onClick={() => go('club', { id: opp })}>{t('👀 See squad')}</Btn>
           </div>
-          {g.friendlies.slice(0, 4).map((f) => <div key={f.id} className="news"><span>🤝</span><span>{clubOf(g, f.home)!.name} {f.hg}–{f.ag} {clubOf(g, f.away)!.name}</span></div>)}
+          {g.friendlies.slice(0, 4).map((f) => <div key={f.id} className="news"><span>{f.challengeCode ? '⚔️' : '🤝'}</span><span>{clubOf(g, f.home)!.name} {f.hg}–{f.ag} {clubOf(g, f.away)!.name}{f.challengeCode && <div className="hint">{tx(f.label)}</div>}</span></div>)}
         </div>
         <FriendChallenges />
       </div>

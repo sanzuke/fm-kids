@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { GameState } from './game/types';
-import { newGame, SAVE_KEY, ensureContracts, ensureNumbers, ensureSponsors, fixLineup, openAcademy, type NewClubInput } from './game/world';
+import { newGame, SAVE_KEY, ensureContracts, ensureNumbers, ensureSponsors, fixLineup, openAcademy, type NewClubInput, type ScenarioId } from './game/world';
 import { createRealWorld, type RealStart } from './game/realWorld';
 import { applyCatalogue } from './game/catalogue';
 import type { ServerPlayer } from './api/server';
@@ -28,7 +28,7 @@ interface Store {
   go: (s: Screen, params?: Record<string, unknown>) => void;
   commit: (fn: (g: GameState) => void) => void;
   /** `real` starts the save at a real club, with the catalogue that was just loaded for it. */
-  start: (inp: NewClubInput, real?: { start: RealStart; catalogue: ServerPlayer[] }) => void;
+  start: (inp: NewClubInput, real?: { start: RealStart; catalogue: ServerPlayer[] }, scenario?: ScenarioId) => void;
   load: () => boolean;
   /** Install a world loaded from the server as the running game and keep it locally. */
   adopt: (g: GameState) => void;
@@ -97,8 +97,8 @@ export const useStore = create<Store>((set, get) => ({
     window.clearTimeout(saveTimer);
     saveTimer = window.setTimeout(() => get().saveNow(), 400);
   },
-  start: (inp, real) => {
-    const g = real ? newGame(inp, (seed) => createRealWorld(seed, inp, real.start, real.catalogue)) : newGame(inp);
+  start: (inp, real, scenario) => {
+    const g = real ? newGame(inp, (seed) => createRealWorld(seed, inp, real.start, real.catalogue)) : newGame(inp, undefined, scenario);
     // the catalogue is already here: bring in the rest of it (the other leagues) and mark the season as loaded
     if (real) applyCatalogue(g, real.catalogue, g.season);
     set({ g, v: 1, screen: 'dashboard', hasSave: true });

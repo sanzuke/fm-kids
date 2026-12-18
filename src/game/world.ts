@@ -57,11 +57,52 @@ export interface NewClubInput {
   stadium: number;
 }
 
+// ---------- challenge mode: alternate careers started from the menu ----------
+export type ScenarioId = 'broke' | 'rescue' | 'cuprun';
+
+export const SCENARIOS: { id: ScenarioId; icon: string; name: string; desc: string }[] = [
+  { id: 'broke', icon: '💸', name: 'Broke Club', desc: 'The safe is empty: 200 coins, your stars have left, an ageing squad stays. Survive!' },
+  { id: 'rescue', icon: '🪂', name: 'Rescue Mission', desc: 'Take the club over mid-collapse: last in the Bronze division, low reputation. Climb back to the top!' },
+  { id: 'cuprun', icon: '🏆', name: 'First-Season Cup', desc: 'Everything is normal — but the board demands the Kids Cup in your very first season. (+5000 coins)' },
+];
+
+/** Reshape a fresh world into the scenario's starting situation, before fixtures are drawn. */
+function applyScenario(g: GameState, id: ScenarioId) {
+  const club = userClub(g);
+  if (id === 'broke') {
+    g.balance = 200;
+    g.balanceHistory = [g.balance];
+    // the stars walked out when the money ran dry: only a thin, ageing squad remains
+    const sq = userSquad(g).slice().sort((a, b) => b.ovr - a.ovr);
+    for (const p of sq.slice(0, Math.max(0, sq.length - MIN_SQUAD))) p.clubId = -1;
+    for (const p of userSquad(g)) p.age += 3;
+    g.tactics.lineup = autoLineup(userSquad(g), g.tactics.formation);
+    g.tactics.captain = best(userSquad(g).filter((p) => g.tactics.lineup.includes(p.id)))?.id ?? userSquad(g)[0].id;
+  } else if (id === 'rescue') {
+    // drop into the Bronze division; the weakest club there takes this club's old place
+    const oldDiv = club.div;
+    club.div = 2;
+    club.rep = clamp(club.rep - 15, 1, 100);
+    const weak = g.clubs.filter((c) => !c.isUser && c.id !== club.id && c.div === 2).sort((a, b) => a.rep - b.rep)[0];
+    if (weak) weak.div = oldDiv;
+    g.rival = g.clubs.find((c) => !c.isUser && c.div === club.div)!.id;
+  }
+  g.scenario = { id, season: g.season };
+}
+
+function scenarioNews(g: GameState, id: ScenarioId) {
+  const club = userClub(g);
+  if (id === 'broke') pushNews(g, 'out', `💸 Challenge: ${club.name} is broke — 200 coins and a thin squad. Survive the season!`);
+  if (id === 'rescue') pushNews(g, 'out', `🪂 Challenge: rescue ${club.name} from the bottom of the ${divName(2)} and climb back up!`);
+  if (id === 'cuprun') pushNews(g, 'info', '🏆 Challenge: the board demands the Kids Cup in your very first season!');
+}
+
 /**
  * A new save. `build` supplies the clubs and players when the world is not the invented one
  * (a real league, see realWorld.ts); the manager's club is always club 0.
+ * `scenario` starts a challenge-mode career: the world is reshaped before fixtures are drawn.
  */
-export function newGame(inp: NewClubInput, build?: (seed: number) => WorldInit): GameState {
+export function newGame(inp: NewClubInput, build?: (seed: number) => WorldInit, scenario?: ScenarioId): GameState {
   const seed = Math.floor(R() * 1e9);
   const { clubs, players } = build ? build(seed) : createWorld(seed, inp);
   // a real squad can cost far more than the invented starter one, so the purse covers its first weeks
@@ -87,8 +128,10 @@ export function newGame(inp: NewClubInput, build?: (seed: number) => WorldInit):
   ensureNumbers(g);
   ensureExtras(g);
   openAcademy(g);
+  if (scenario) applyScenario(g, scenario);
   startSeason(g);
   regenChallenge(g);
+  if (scenario) scenarioNews(g, scenario);
   pushNews(g, 'info', `Welcome, Manager ${inp.manager}! ${inp.name} is ready for its first season.`);
   return g;
 }
@@ -750,6 +793,13 @@ function completeStep(g: GameState) {
         g.trophies.push({ season: g.season, name: 'Kids Cup', icon: '🏆' });
         addMoney(g, 1500, 'Cup winner prize');
         userClub(g).rep = clamp(userClub(g).rep + 6, 1, 100);
+        // first-season cup: the First-Season Cup scenario's one big goal, only in that first season
+        if (g.scenario?.id === 'cuprun' && g.scenario.season === g.season && g.achievements.scenario_cup === undefined) {
+          g.achievements.scenario_cup = g.season;
+          g.trophies.push({ season: g.season, name: 'Scenario complete: First-Season Cup', icon: '🥇' });
+          addMoney(g, 5000, 'Scenario complete reward');
+          pushNews(g, 'trophy', '🥇 Scenario complete — the Kids Cup in your very first season! +5000 coins');
+        }
       }
     } else if (here.some((f) => f.home === me || f.away === me) && !g.cup.teams.includes(me)) {
       pushNews(g, 'info', `You were knocked out of the cup (${st.label}).`);

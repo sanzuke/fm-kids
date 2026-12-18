@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useStore } from '../store';
 import { Btn, Jersey, LangPicker, Logo, Modal, Rich } from './kit';
 import { COLORS, ICONS, STADIUMS } from '../game/data';
+import { SCENARIOS } from '../game/world';
 import { sfx, wantMusic } from '../audio';
 import { t } from '../i18n';
 import { fetchCatalogueClubs, fetchCataloguePlayers, readable, useServer, type CatalogueClub } from '../api/server';
@@ -29,6 +30,7 @@ export function Menu() {
   const { go, load, hasSave, say } = useStore();
   const [how, setHow] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [scen, setScen] = useState(false);
   return (
     <div className="menu">
       <div className="menu-box fade">
@@ -36,9 +38,22 @@ export function Menu() {
         {hasSave && <Btn kind="green" onClick={() => !load() && say('Save file could not be loaded.')}>{t('▶ Continue')}</Btn>}
         <CloudMenuButton />
         <Btn onClick={() => (hasSave ? setConfirm(true) : go('create'))}>{t('⭐ New Game')}</Btn>
+        <Btn kind="blue" onClick={() => setScen(true)}>{t('🎮 Challenge mode')}</Btn>
         <Btn kind="blue" onClick={() => setHow(true)}>{t('❓ How to Play')}</Btn>
         <LangPicker />
       </div>
+      {scen && (
+        <Modal title={t('🎮 Challenge mode')} onClose={() => setScen(false)}>
+          <p className="hint">{hasSave ? t('A new career replaces your current save when it starts.') : t('Pick a hard way to start a new club.')}</p>
+          {SCENARIOS.map((s) => (
+            <div key={s.id} className="news" style={{ alignItems: 'center', padding: '8px 0' }}>
+              <span style={{ fontSize: 30 }}>{s.icon}</span>
+              <span className="grow"><b>{t(s.name)}</b><div className="hint">{t(s.desc)}</div></span>
+              <Btn small kind="blue" onClick={() => { setScen(false); go('create', { scenario: s.id }); }}>{t('Try')}</Btn>
+            </div>
+          ))}
+        </Modal>
+      )}
       {confirm && (
         <Modal title={t('Start a new game?')} onClose={() => setConfirm(false)}>
           <p>{t('Your saved club will be replaced when you create a new one. If you are signed in to the cloud, the cloud copy is replaced too.')}</p>
@@ -64,7 +79,8 @@ export function Menu() {
 }
 
 export function CreateClub() {
-  const { go, start } = useStore();
+  const { go, start, params } = useStore();
+  const scenario = params.scenario as import('../game/world').ScenarioId | undefined;
   const [name, setName] = useState('Happy Rockets');
   const [manager, setManager] = useState('Coach');
   const [icon, setIcon] = useState(4);
@@ -97,7 +113,7 @@ export function CreateClub() {
   const leagueClubs = (catalogue ?? []).filter((c) => c.league === league).sort((a, b) => a.name.localeCompare(b.name));
   const input = () => ({ manager: manager.trim() || 'Coach', name: real ? realClub : name.trim(), icon, color: c1, color2: c2, awayColor: a1, awayColor2: a2, stadium });
   const begin = async () => {
-    if (!real) return start(input());
+    if (!real) return start(input(), undefined, scenario);
     setLoading(t('Loading real players…'));
     try {
       const players = await fetchCataloguePlayers('real', (done, total) => setLoading(t('Loading real players… {done}/{total}', { done, total: total || '…' })));
@@ -112,6 +128,7 @@ export function CreateClub() {
     <div className="content" style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg,#4cc9f0,#d8f7d0)' }}>
       <div className="wrap fade">
         <div className="page-title"><div className="pt-icon">🛡️</div><div><h1>{t('Create your club')}</h1><p>{t('Make it yours — name, logo, colours and stadium!')}</p></div></div>
+        {scenario && <div className="card" style={{ marginBottom: 12, background: '#fff5c7' }}>{SCENARIOS.filter((s) => s.id === scenario).map((s) => <div key={s.id} className="row"><span style={{ fontSize: 28 }}>{s.icon}</span><span className="grow"><b>{t('🎮 Challenge: {name}', { name: t(s.name) })}</b><div className="hint">{t(s.desc)}</div></span></div>)}</div>}
         {leagues.length > 0 && (
           <div className="card" style={{ marginBottom: 12 }}>
             <h3>{t('Which club?')}</h3>

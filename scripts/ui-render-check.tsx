@@ -20,6 +20,7 @@ import { renderToString } from 'react-dom/server';
 import { useStore } from '../src/store';
 import { Schedule } from '../src/ui/Competition';
 import { Dashboard } from '../src/ui/Dashboard';
+import { Menu } from '../src/ui/Intro';
 import { Trophies } from '../src/ui/Management';
 import { ensureExtras } from '../src/game/world';
 
@@ -32,6 +33,9 @@ g.legends = [{ name: 'Kiko Bintang', pos: 'GK', seasons: 3, apps: 40, goals: 0, 
 const dash = renderToString(<Dashboard />);
 if (!dash.includes('⚔️')) throw new Error('FAIL: challenge tile missing from Dashboard');
 if (!dash.includes('Pergi ke…') && !dash.includes('Go to…')) throw new Error('FAIL: go-to card missing');
+
+const menu = renderToString(<Menu />);
+if (!/Mode Tantangan|Challenge mode/.test(menu)) throw new Error('FAIL: challenge-mode button missing from Menu');
 
 const sched = renderToString(<Schedule />);
 if (!/Tantang Teman|Challenge a Friend/.test(sched)) throw new Error('FAIL: challenge card missing from Schedule');
