@@ -19,6 +19,7 @@ globalThis.matchMedia = () => ({ matches: false, addListener() {}, removeListene
 import { renderToString } from 'react-dom/server';
 import { useStore } from '../src/store';
 import { Schedule } from '../src/ui/Competition';
+import { Dashboard } from '../src/ui/Dashboard';
 import { Trophies } from '../src/ui/Management';
 import { ensureExtras } from '../src/game/world';
 
@@ -27,6 +28,10 @@ const g = useStore.getState().g!;
 ensureExtras(g);
 // one legend so the Trophy Room list is not empty
 g.legends = [{ name: 'Kiko Bintang', pos: 'GK', seasons: 3, apps: 40, goals: 0, assists: 1, peak: 62, season: 1 }];
+
+const dash = renderToString(<Dashboard />);
+if (!dash.includes('⚔️')) throw new Error('FAIL: challenge tile missing from Dashboard');
+if (!dash.includes('Pergi ke…') && !dash.includes('Go to…')) throw new Error('FAIL: go-to card missing');
 
 const sched = renderToString(<Schedule />);
 if (!/Tantang Teman|Challenge a Friend/.test(sched)) throw new Error('FAIL: challenge card missing from Schedule');

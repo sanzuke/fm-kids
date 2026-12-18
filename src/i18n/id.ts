@@ -35,6 +35,7 @@ export const id: Dictionary = {
     'Overall': 'Kemampuan',
     'Potential': 'Potensi',
     'Squad': 'Skuad',
+    '⚔️ Challenge': '⚔️ Tantang',
 
     // ── navigation ──
     'Main navigation': 'Navigasi utama',

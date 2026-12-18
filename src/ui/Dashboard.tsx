@@ -9,6 +9,7 @@ import { t, tx } from '../i18n';
 const QUICK: { s: Screen; i: string; t: string }[] = [
   { s: 'squad', i: '👥', t: 'Squad' }, { s: 'tactics', i: '📋', t: 'Tactics' }, { s: 'training', i: '🏋️', t: 'Training' },
   { s: 'transfers', i: '💱', t: 'Transfers' }, { s: 'league', i: '🏆', t: 'League' }, { s: 'finance', i: '💰', t: 'Finance' },
+  { s: 'schedule', i: '⚔️', t: '⚔️ Challenge' },
 ];
 
 export function Dashboard() {
